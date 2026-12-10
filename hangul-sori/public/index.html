@@ -2161,6 +2161,30 @@ ACT_RENDER.disc=function(){
 };
 
 /* ========== 읽기 척척 (자소-음소 대응 읽기) ========== */
+
+const READING_ORDER = [{"ㅏ":[["사자",false],["바다",false],["가지",true],["바나나",false],["바지",true],["나비",true],["아기",true],["사다리",true]],"ㅜ":[["구두",false],["우주",false],["누나",false],["우비",true],["두루미",true],["주스",true],["우유",true]],"ㅗ":[["소",false],["도로",false],["모자",false],["오이",true],["오리",true],["모기",true],["보리",true],["고구마",false]],"ㅓ":[["버거",false],["어부",false],["수저",false],["거미",true],["머리",true],["어머니",true],["너구리",true],["저고리",true],["버스",true]],"ㅣ":[["이",false],["비",false],["나비",false],["바지",false],["오리",false],["비누",false],["미소",false]],"ㅡ":[["가스",false],["버스",false],["주스",false],["드라마",false],["그네",true],["스키",true],["치즈",true]]},{"ㄴ":[["나무",false],["나비",false],["누나",false],["너구리",false],["비누",false],["어머니",false],["주머니",false],["바나나",false]],"ㄱ":[["가스",false],["가지",false],["거미",false],["구두",false],["고구마",false],["모기",false],["버거",false],["아기",false],["지구",false],["너구리",false],["저고리",false]],"ㅁ":[["머리",false],["모기",false],["모자",false],["미소",false],["거미",false],["나무",false],["고구마",false],["두루미",false],["드라마",false],["어머니",false],["주머니",false]],"ㄷ":[["다리",false],["도로",false],["도시",false],["두루미",false],["드라마",false],["두더지",false],["구두",false],["바다",false],["라디오",false],["사다리",false]],"ㅂ":[["비",false],["바다",false],["바지",false],["버거",false],["버스",false],["보리",false],["비누",false],["바나나",false],["나비",false],["어부",false],["우비",false]],"ㅅ":[["소",false],["사자",false],["수저",false],["사다리",false],["가스",false],["도시",false],["미소",false],["버스",false],["주스",false]],"ㅈ":[["자",false],["주스",false],["지구",false],["저고리",false],["주머니",false],["가지",false],["모자",false],["바지",false],["사자",false],["수저",false],["우주",false],["두더지",false]],"ㄹ":[["라디오",false],["다리",false],["도로",false],["머리",false],["보리",false],["오리",false],["너구리",false],["두루미",false],["드라마",false],["사다리",false],["저고리",false]]},{"ㄴ":[["산",false],["문",false],["눈",false],["돈",false],["손",false],["리본",false],["라면",true],["신발",true]],"ㄱ":[["북",false],["수박",false],["국수",false],["가족",false],["주먹",false],["도둑",false]],"ㅁ":[["곰",false],["밤",false],["봄",false],["구름",false],["마음",false],["김밥",true]],"ㄷ":[["걷기",false],["받기",false],["닫다",false],["믿다",false],["돋보기",false],["숟가락",true]],"ㅂ":[["밥",false],["집",false],["입",false],["지갑",false],["접시",false],["김밥",true]],"ㅇ":[["공",false],["종",false],["시장",false],["마당",false],["강아지",false],["동물",true]],"ㄹ":[["달",false],["물",false],["불",false],["말",false],["발",false],["얼굴",false],["이불",false]]},{"ㅋ":[["코",false],["카드",false],["쿠키",false],["콩",false],["칼",false],["컵",false],["코알라",false],["카레",true],["키위",true],["쿠션",true]],"ㅌ":[["토마토",false],["타이어",false],["통",false],["탑",false],["탈",false],["트럭",false],["텐트",true],["튤립",true],["탬버린",true]],"ㅍ":[["포도",false],["피자",false],["파도",false],["피아노",false],["팔",false],["풀",false],["판다",false],["풍선",false],["포크",true],["펭귄",true]],"ㅊ":[["차",false],["초",false],["치즈",false],["치마",false],["청소",false],["창문",false],["책",true],["침대",true]],"ㅎ":[["하마",false],["호두",false],["호수",false],["허리",false],["하늘",false],["호랑이",false],["항아리",false],["할머니",false],["한복",false],["호떡",true]]},{"ㄲ":[["꼬리",false],["까치",false],["꼬마",false],["코끼리",false],["꿀",false],["껌",false],["꿀벌",false],["깡통",false]],"ㄸ":[["떡",false],["땀",false],["땅",false],["딸기",false],["딱따구리",false],["땅콩",false],["뚜껑",true]],"ㅉ":[["짝짝",false],["찜통",false],["찐빵",true],["짬뽕",true],["쫄면",true]],"ㅆ":[["아저씨",false],["쌀",false],["쑥",false],["씨름",false],["싸움",false],["쌍둥이",false],["썰매",true]],"ㅃ":[["뽀뽀",false],["아빠",false],["오빠",false],["빵",false],["뿔",false],["빨강",false],["뻐꾸기",true],["뻥튀기",true]]},{"ㅑ":[["야구",false],["이야기",false],["야자수",false],["약",false],["양",false],["야옹",false]],"ㅛ":[["요리",false],["요요",false],["우표",false],["요가",false],["효도",false],["교실",false],["표범",false]],"ㅠ":[["우유",false],["유리",false],["튜브",false],["휴지",false],["유모차",false],["귤",false]],"ㅕ":[["벼",false],["여우",false],["별",false],["여름",false],["겨울",false],["연필",false]]},{"ㅘ":[["과자",false],["사과",false],["화가",false],["기와",false],["와플",false],["과일",false]],"ㅝ":[["샤워",false],["더워",false],["소원",false],["병원",false],["공원",false],["만원",false],["원숭이",false]],"ㅚ":[["뇌",false],["외투",false],["회오리",false],["참외",false],["열쇠",false],["왼손",false]],"ㅟ":[["귀",false],["쥐",false],["위",false],["가위",false],["바퀴",false],["키위",false]]}];
+function orderedReadingWords(includeLater){
+  const stage = stageIdxOf();
+  const guide = READING_ORDER[stage];
+  const targets = [phA(), phB()];
+  const pictures = new Map(Object.values(POOLS).flatMap(groups => Object.values(groups).flat()));
+  const deck = new Map();
+  function append(word){
+    if (!deck.has(word)) deck.set(word,{w:word,e:pictures.get(word)||''});
+  }
+  if(stage===0 && targets.includes('ㅏ') && targets.includes('ㅜ')){
+    ['사자','바다','구두','우주','누나'].forEach(append);
+  }
+  for(const later of (includeLater ? [false,true] : [false])){
+    for(const target of targets){
+      for(const [word,needsMore] of guide[target]||[]){
+        if(needsMore===later) append(word);
+      }
+    }
+  }
+  return [...deck.values()];
+}
+
 ACT_RENDER.read=function(){
   const A=phA(), B=phB();
   let level='letter', items=[], idx=0, scored=false;
@@ -2168,7 +2192,7 @@ ACT_RENDER.read=function(){
     if(level==='letter') items=shuffle([A,B,A,B]);
     else if(level==='syll') items=shuffle([...S().syllA,...S().syllB]);
     else if(level==='non') items=shuffle(S().nonwords.slice());
-    else items=shuffle([...S().A.words,...S().B.words]).slice(0,8);
+    else items=orderedReadingWords($('rd-later').checked);
     idx=0;
   }
   actFrame('read','📖 읽기 척척','글자를 보고 소리 내어 읽어요 — 자소-음소 대응 (낱자 → 글자 → 낱말 → 무의미)',`
@@ -2179,6 +2203,7 @@ ACT_RENDER.read=function(){
         <button class="pos-tab" id="rd-lv-word">③ 낱말</button>
         <button class="pos-tab" id="rd-lv-non">④ 무의미</button>
       </div>
+      <label id="rd-options" hidden><input type="checkbox" id="rd-later"> 추가 글자 학습 후 낱말도 포함</label>
       <div class="round-info" id="rd-round"></div>
       <div id="rd-text" style="font-size:96px;font-weight:900;min-height:130px;margin:12px 0"></div>
       <div id="rd-pic" style="font-size:52px;min-height:64px"></div>
@@ -2203,6 +2228,13 @@ ACT_RENDER.read=function(){
   }
   function show(){
     scored=false;
+    $('rd-options').hidden=level!=='word';
+    for(const id of ['rd-o','rd-x','rd-ans']) $(id).disabled=!items.length;
+    if(!items.length){
+      $('rd-round').textContent='추가 글자를 익힌 뒤 위 항목을 선택해 주세요.';
+      for(const id of ['rd-text','rd-pic','rd-fb']) $(id).textContent='';
+      $('rd-next').classList.add('hidden'); return;
+    }
     $('rd-round').textContent=(idx+1)+' / '+items.length;
     $('rd-text').textContent=txt();
     $('rd-text').style.fontSize= (level==='word'||level==='non')? '72px':'96px';
@@ -2233,6 +2265,7 @@ ACT_RENDER.read=function(){
   $('rd-lv-syll').onclick=()=>setLevel('syll','rd-lv-syll');
   $('rd-lv-word').onclick=()=>setLevel('word','rd-lv-word');
   $('rd-lv-non').onclick=()=>setLevel('non','rd-lv-non');
+  $('rd-later').onchange=()=>{ buildItems(); show(); };
   buildItems(); show();
 };
 
