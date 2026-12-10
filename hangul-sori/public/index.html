@@ -2414,6 +2414,38 @@ ACT_RENDER.dict=function(){
 };
 
 /* ========== 쓰기 숙제 만들기 (인쇄) ========== */
+function homeworkText(words){
+  const si=stageIdxOf(), stage=CURRICULUM[si], targets=[phA(),phB()];
+  const known={cho:new Set(['ㅇ']),jung:new Set(),jong:new Set()};
+  CURRICULUM.slice(0,si).forEach(s=>s.pairs.flat().forEach(p=>known[s.type].add(p)));
+  if(si===0) for(const p of 'ㄱㄴㄷㄹㅁㅂㅅㅈ') known.cho.add(p);
+  const covered=state.custom?targets:stage.pairs.slice(0,state.pairIdx+1).flat();
+  covered.forEach(p=>known[stage.type].add(p));
+  const canRead=text=>[...text].every(ch=>{
+    const d=decompose(ch);
+    return !d || (known.cho.has(d.cho)&&known.jung.has(d.jung)&&(!d.jong||known.jong.has(d.jong)));
+  });
+  const stories=[
+    ['누나가 문을 닫아.','나는 문을 두드려.'],
+    ['비가 오니 우산을 쓰자.','나는 우산을 쓰고 간다.'],
+    ['구름이 가고 달이 보인다.','누나도 달을 본다.'],
+    ['토마토가 자란다.','나는 토마토를 따서 바구니에 담는다.'],
+    ['기차가 지나간다.','아기가 기차를 보고 손을 흔든다.'],
+    ['바다에 파도가 친다.','우리는 모래 위로 올라간다.'],
+    ['요리사가 오이를 썬다.','나는 오이를 하나 먹는다.'],
+    ['다람쥐가 나무로 간다.','다람쥐는 나무 위로 올라간다.'],
+    ['비가 그친다.','나는 우산을 접고 걸어간다.'],
+    ['나는 공을 굴린다.','누나가 공을 잡는다.'],
+    ['소가 풀을 먹는다.','나는 소를 본다.']
+  ];
+  const short=['사자가 자.','누나가 가.','구두가 커.','소가 자.','어서 가.','모자가 커.','오리가 가.','거미가 기어가.','나비가 나무로 가.','버스가 서.','누가 가니?','아기가 기어가.','두더지가 나무로 가.','바다가 보여.','구름이 가.','문이 닫힌다.','차가 서.','코가 커.','아빠가 바빠.','여우가 자.','우유를 마셔.','사과가 커.','누나가 더워.'];
+  const score=t=>words.reduce((n,w)=>n+(t.includes(w)?4:0),0)+targets.filter(p=>hasPh(t,p,stage.type)).length;
+  const rank=list=>list.filter(canRead).filter(t=>targets.some(p=>hasPh(t,p,stage.type))).sort((a,b)=>score(b)-score(a));
+  const sents=rank([...new Set([...short,...stories.flat()])]).slice(0,2);
+  const story=si<2?null:stories.filter(ss=>ss.every(canRead)&&ss.some(t=>targets.some(p=>hasPh(t,p,stage.type)))).sort((a,b)=>score(b.join(' '))-score(a.join(' ')))[0];
+  return {sents,paraTxt:story?.join(' ')||'',canRead};
+}
+
 ACT_RENDER.hw=function(){
   const A=phA(), B=phB();
   const saved=(curStudent()?.records||[]).slice().reverse().find(r=>
@@ -2421,11 +2453,11 @@ ACT_RENDER.hw=function(){
     r.stage===stg().name && r.pair===A+'-'+B && r.tasks?.some(t=>t.activity==='dict' && t.words));
   const results=state.session.dict?.words || saved?.tasks.find(t=>t.activity==='dict' && t.words)?.words;
   const practiced=Object.keys(results||{}).filter(w=>/^[가-힣]+$/.test(w));
+  const {canRead}=homeworkText([]);
   const words=practiced.length
     ? [...practiced.filter(w=>!results[w]),...practiced.filter(w=>results[w])].slice(0,6)
-    : shuffle([...new Set([...S().A.words,...S().B.words].map(x=>x.w))]).slice(0,6);
-  const sents=S().sentences.slice(0,2).map(x=>x.toks.map(t=>t[0]).join(' ')+'.');
-  const paraTxt=S().sentences.slice(0,4).map(x=>x.toks.map(t=>t[0]).join(' ')).join('. ')+'.';
+    : shuffle(orderedReadingWords(false).map(w=>w.w).filter(canRead)).slice(0,6);
+  const {sents,paraTxt}=homeworkText(words);
   const st=curStudent();
   function traceCells(ch,n){
     let h='';
@@ -2453,16 +2485,17 @@ ACT_RENDER.hw=function(){
       <h4>2. 낱자를 따라 쓰고 빈칸에 혼자 써요</h4>
       <div class="hw-cells">${traceCells(A,8)}</div>
       <div class="hw-cells">${traceCells(B,8)}</div>
-      <h4 class="hw-page-two">3. 문장 따라 쓰기</h4>
+      ${sents.length?'<h4 class="hw-page-two">3. 문장 따라 쓰기</h4>':''}
       ${sents.map(sn=>`
         <div style="margin:8px 0">
           <div style="font-size:19px;font-weight:800">${sn}</div>
           <div class="hw-wline hw-trace" style="font-size:19px;letter-spacing:2px">${sn}</div>
           <div class="hw-wline"></div>
         </div>`).join('')}
-      <h4>4. 문단 보고 쓰기 (읽고 아래 줄에 옮겨 써요)</h4>
+      ${paraTxt?`<h4>4. 문단 보고 쓰기 (읽고 아래 줄에 옮겨 써요)</h4>
       <div style="font-size:17px;line-height:1.9;font-weight:700;background:#f7f7f2;border-radius:8px;padding:10px 14px">${paraTxt}</div>
       <div class="hw-wline"></div><div class="hw-wline"></div><div class="hw-wline"></div><div class="hw-wline"></div>
+      `:''}
       <div style="margin-top:14px;font-size:12px;color:#777">✅ 다 쓰면 보호자님이 확인해 주세요: 따라쓰기 ⬜ · 보고쓰기 ⬜ · 소리 내어 읽기 ⬜ &nbsp;|&nbsp; ${BRAND}언어학습연구소</div>
     </div>
     <div class="mini-note">${practiced.length?'오늘 받아쓰기에서 도움이 필요했던 낱말부터 실었어요.':'오늘 받아쓰기 기록이 없어 현재 음소쌍의 낱말로 구성했어요.'}</div>`);
