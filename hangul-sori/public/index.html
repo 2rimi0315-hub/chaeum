@@ -251,11 +251,17 @@ button:active{transform:scale(.97);}
 .hw-trace{color:#c8c8c8;font-weight:800;}
 .hw-cells{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0;}
 .hw-cell{border:1.5px solid #ccc;border-radius:8px;width:58px;height:58px;display:flex;align-items:center;justify-content:center;font-size:36px;}
+.hw-word-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0;break-inside:avoid}.hw-letter-boxes{display:flex}.hw-letter-boxes span{border:1px solid #aaa;width:min(8vw,13mm);height:min(8vw,13mm);display:grid;place-items:center;font-size:min(6vw,9mm)}
 .hw-wline{border-bottom:1.8px solid #bbb;min-height:42px;font-size:26px;letter-spacing:6px;padding:4px 2px;}
 @media print{
   body *{visibility:hidden!important;}
   #hw-sheet, #hw-sheet *{visibility:visible!important;}
-  #hw-sheet{position:absolute;left:0;top:0;width:100%;border:none;border-radius:0;}
+  @page{size:A4 portrait;margin:14mm}
+  body:has(#hw-sheet) *:not(#hw-sheet):not(#hw-sheet *):not(:has(#hw-sheet)){display:none!important}
+  body:has(#hw-sheet),body *:has(#hw-sheet){display:block!important;position:static!important;margin:0!important;padding:0!important;border:none!important;box-shadow:none!important;min-height:0!important}
+  #hw-sheet{position:static;width:100%;padding:0;border:none;border-radius:0}
+  .hw-page-two{break-before:page}
+  .hw-letter-boxes span{width:13mm;height:13mm;font-size:9mm}
 }
 @media(max-width:600px){
   .ph-big{font-size:48px;}
@@ -2410,7 +2416,14 @@ ACT_RENDER.dict=function(){
 /* ========== 쓰기 숙제 만들기 (인쇄) ========== */
 ACT_RENDER.hw=function(){
   const A=phA(), B=phB();
-  const words=shuffle([...S().A.words,...S().B.words]).slice(0,6).map(w=>w.w);
+  const saved=(curStudent()?.records||[]).slice().reverse().find(r=>
+    new Date(r.date).toDateString()===new Date().toDateString() &&
+    r.stage===stg().name && r.pair===A+'-'+B && r.tasks?.some(t=>t.activity==='dict' && t.words));
+  const results=state.session.dict?.words || saved?.tasks.find(t=>t.activity==='dict' && t.words)?.words;
+  const practiced=Object.keys(results||{}).filter(w=>/^[가-힣]+$/.test(w));
+  const words=practiced.length
+    ? [...practiced.filter(w=>!results[w]),...practiced.filter(w=>results[w])].slice(0,6)
+    : shuffle([...new Set([...S().A.words,...S().B.words].map(x=>x.w))]).slice(0,6);
   const sents=S().sentences.slice(0,2).map(x=>x.toks.map(t=>t[0]).join(' ')+'.');
   const paraTxt=S().sentences.slice(0,4).map(x=>x.toks.map(t=>t[0]).join(' ')).join('. ')+'.';
   const st=curStudent();
@@ -2422,7 +2435,7 @@ ACT_RENDER.hw=function(){
   actFrame('hw','📝 쓰기 숙제 만들기','오늘 학습한 자소가 든 낱말·문장·문단 따라쓰기/보고쓰기 — 인쇄해서 가정으로 보내요',`
     <div class="center" style="margin-bottom:12px">
       <button class="big-btn" onclick="window.print()">🖨️ 인쇄하기</button>
-      <button class="big-btn soft" onclick="openAct('hw')">🔄 다른 낱말로 바꾸기</button>
+      ${practiced.length?'':'<button class="big-btn soft" onclick="openAct(&quot;hw&quot;)">🔄 다른 낱말로 바꾸기</button>'}
     </div>
     <div class="hw-sheet" id="hw-sheet">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px">
@@ -2432,18 +2445,15 @@ ACT_RENDER.hw=function(){
         </div>
         <div style="font-size:13.5px">이름: ${st?st.name:'________'} &nbsp;&nbsp; 날짜: ${todayStr()}</div>
       </div>
-      <h4>1. 낱자 따라 쓰기 (회색 글자는 따라 쓰고, 빈칸에는 혼자 써요)</h4>
+      <h4>1. 낱말을 따라 쓴 뒤, 왼쪽을 가리고 혼자 써요</h4>
+      ${words.map(w=>`<div class="hw-word-row" data-word="${w}">
+        <div class="hw-letter-boxes">${[...w].map(c=>'<span class="hw-trace">'+c+'</span>').join('')}</div>
+        <div class="hw-letter-boxes">${[...w].map(()=>'<span></span>').join('')}</div>
+      </div>`).join('')}
+      <h4>2. 낱자를 따라 쓰고 빈칸에 혼자 써요</h4>
       <div class="hw-cells">${traceCells(A,8)}</div>
       <div class="hw-cells">${traceCells(B,8)}</div>
-      <h4>2. 낱말 따라 쓰기 · 보고 쓰기</h4>
-      ${words.map(w=>`
-        <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:6px 0">
-          <span style="font-size:24px;font-weight:900;min-width:90px">${w}</span>
-          <span class="hw-trace" style="font-size:24px">${w}</span>
-          <span class="hw-trace" style="font-size:24px">${w}</span>
-          <span class="hw-wline" style="flex:1;min-width:130px"></span>
-        </div>`).join('')}
-      <h4>3. 문장 따라 쓰기</h4>
+      <h4 class="hw-page-two">3. 문장 따라 쓰기</h4>
       ${sents.map(sn=>`
         <div style="margin:8px 0">
           <div style="font-size:19px;font-weight:800">${sn}</div>
@@ -2455,7 +2465,7 @@ ACT_RENDER.hw=function(){
       <div class="hw-wline"></div><div class="hw-wline"></div><div class="hw-wline"></div><div class="hw-wline"></div>
       <div style="margin-top:14px;font-size:12px;color:#777">✅ 다 쓰면 보호자님이 확인해 주세요: 따라쓰기 ⬜ · 보고쓰기 ⬜ · 소리 내어 읽기 ⬜ &nbsp;|&nbsp; ${BRAND}언어학습연구소</div>
     </div>
-    <div class="mini-note">"🔄 다른 낱말로 바꾸기"를 누르면 같은 자소의 다른 낱말로 새 숙제지가 만들어져요. 인쇄하면 숙제지만 깔끔하게 나옵니다.</div>`);
+    <div class="mini-note">${practiced.length?'오늘 받아쓰기에서 도움이 필요했던 낱말부터 실었어요.':'오늘 받아쓰기 기록이 없어 현재 음소쌍의 낱말로 구성했어요.'}</div>`);
 };
 </script>
 <style>
