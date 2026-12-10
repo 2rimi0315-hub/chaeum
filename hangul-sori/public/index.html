@@ -715,6 +715,7 @@ function buildSentences(){
   return sents.map(s=>({toks: s.split(' ').map(t=>[t, targetOf(t)])}));
 }
 function buildPair(){
+  state.includeLaterWords=false;
   const [A,B]=stg().pairs[state.custom?0:state.pairIdx];
   const poolA=(POOLS[stg().type][A]||[]).filter(w=>!hasPh(w[0],B));
   const poolB=(POOLS[stg().type][B]||[]).filter(w=>!hasPh(w[0],A));
@@ -2265,7 +2266,8 @@ ACT_RENDER.read=function(){
   $('rd-lv-syll').onclick=()=>setLevel('syll','rd-lv-syll');
   $('rd-lv-word').onclick=()=>setLevel('word','rd-lv-word');
   $('rd-lv-non').onclick=()=>setLevel('non','rd-lv-non');
-  $('rd-later').onchange=()=>{ buildItems(); show(); };
+  $('rd-later').checked=state.includeLaterWords;
+  $('rd-later').onchange=()=>{ state.includeLaterWords=$('rd-later').checked; buildItems(); show(); };
   buildItems(); show();
 };
 
@@ -2277,7 +2279,7 @@ ACT_RENDER.dict=function(){
     if(level==='letter') items=shuffle([A,B,A,B]);
     else if(level==='syll') items=shuffle([...S().syllA,...S().syllB]);
     else if(level==='non') items=shuffle(S().nonwords.slice());
-    else items=shuffle([...S().A.words,...S().B.words]).slice(0,6);
+    else items=orderedReadingWords($('dt-later').checked);
     idx=0;
   }
   actFrame('dict','🎧 듣고 쓰기','소리를 듣고 화면에 써요 — 자소-음소 대응 쓰기 (음가 → 글자 → 낱말 → 무의미)',`
@@ -2288,6 +2290,7 @@ ACT_RENDER.dict=function(){
         <button class="pos-tab" id="dt-lv-word">③ 낱말</button>
         <button class="pos-tab" id="dt-lv-non">④ 무의미</button>
       </div>
+      <label id="dt-options" hidden><input type="checkbox" id="dt-later"> 추가 글자 학습 후 낱말도 포함</label>
       <div class="round-info" id="dt-round"></div>
       <div style="margin:10px 0">
         <button class="big-btn" id="dt-play">🔊 소리 듣기</button>
@@ -2333,7 +2336,14 @@ ACT_RENDER.dict=function(){
     $('dt-judge').classList.add('hidden');
     $('dt-next').classList.add('hidden');
     ctx.clearRect(0,0,canvas.width,canvas.height);
-    setTimeout(()=>playCur(), 300);
+    $('dt-options').hidden=level!=='word';
+    for(const id of ['dt-play','dt-slow','dt-reveal']) $(id).disabled=!items.length;
+    clearTimeout(playTimer);
+    if(!items.length){
+      $('dt-round').textContent='추가 글자를 익힌 뒤 위 항목을 선택해 주세요.';
+      return;
+    }
+    playTimer=setTimeout(()=>{ if(canvas.isConnected) playCur(); },300);
   }
   $('dt-play').onclick=()=>playCur();
   $('dt-slow').onclick=()=>playCur(0.6);
@@ -2364,6 +2374,9 @@ ACT_RENDER.dict=function(){
   $('dt-lv-syll').onclick=()=>setLevel('syll','dt-lv-syll');
   $('dt-lv-word').onclick=()=>setLevel('word','dt-lv-word');
   $('dt-lv-non').onclick=()=>setLevel('non','dt-lv-non');
+  let playTimer;
+  $('dt-later').checked=state.includeLaterWords;
+  $('dt-later').onchange=()=>{ state.includeLaterWords=$('dt-later').checked; buildItems(); show(); };
   buildItems(); show();
 };
 
