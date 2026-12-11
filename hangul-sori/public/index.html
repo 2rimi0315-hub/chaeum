@@ -1874,16 +1874,31 @@ ACT_RENDER.ssing=function(){
 
 /* ========== 10. 긴 글 읽기 ========== */
 ACT_RENDER.para=function(){
-  const sents=S().sentences.map(s=>s.toks.map(t=>t[0]).join(' '));
-  const fullText=sents.join('. ')+'.';
+  const words=orderedReadingWords(false).map(item=>item.w);
+  const guide=homeworkText(words);
+  const original=S().sentences.map(s=>s.toks.map(t=>t[0]).join(' ')+'.');
+  let sents=guide.sents;
+  let unit='짧은 문장';
+  if(stageIdxOf()>=2 && original.length && original.every(guide.canRead)){
+    sents=original;
+    unit='문단';
+  }else if(guide.paraTxt){
+    sents=guide.paraTxt.match(/[^.!?]+[.!?]/g).map(t=>t.trim());
+    unit='짧은 문단';
+  }
+  if(!sents.length){
+    sents=words.filter(guide.canRead).slice(0,4);
+    if(!sents.length) sents=[phA(),phB()];
+    unit='소리 복습';
+  }
+  const fullText=sents.join(' ');
   let brkOn=false, running=false, startT=0, timerInt=null;
   let recorder=null, chunks=[], recOn=true;
   const recordings=[];
   const trials=[];
   actFrame('para','📖 긴 글 읽기','① 정확한 읽기 → ② 끊어 읽기 → ③ 유창한 읽기, 반복해서 기록을 재요',`
     <div class="center">
-      <div class="round-info">${(function(){const e=sents.reduce((n,s)=>n+s.split(' ').length,0);const lv=stageIdxOf()<2?'도입(짧은 글)':stageIdxOf()<5?'짧은 문단':'문단';return '📏 '+lv+' · 문장 '+sents.length+'개 · 약 '+e+'어절';})()}</div>
-      <div class="mini-note" style="margin:2px 0 6px">문단 길이는 근거에 맞췄어요 — 반복읽기 지문은 능력이 낮을수록 짧게(50~200낱말·3회, Shanahan/NRP), 1분 문단읽기 규준 1학년 60어절(난독 가이드북) 이내로 단계마다 늘어나요.</div>
+      <div class="round-info">${(function(){const e=sents.reduce((n,s)=>n+s.split(' ').length,0);return '📏 '+unit+' · '+(unit==='소리 복습'?'항목 ':'문장 ')+sents.length+'개 · 약 '+e+'어절';})()}</div>
       <div class="pill-row">
         <button class="big-btn" id="pr-model">🔊 선생님처럼 듣기 (모델링)</button>
         <button class="big-btn soft" id="pr-brk">/ 끊어읽기 표시</button>
@@ -1942,7 +1957,7 @@ ACT_RENDER.para=function(){
     $('pr-box').innerHTML=sents.map(s=>{
       const toks=s.split(' ');
       return toks.map(t=>`<span>${t}</span>`).join(brkOn?' <span class="brk">/</span> ':' ')
-    }).map(s=>s+'<span class="brk">.</span>').join('<br>');
+    }).join('<br>');
   }
   $('pr-brk').onclick=()=>{ brkOn=!brkOn; render(); };
   $('pr-model').onclick=()=>say(fullText,0.8);
