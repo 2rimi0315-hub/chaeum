@@ -1679,7 +1679,9 @@ ACT_RENDER.p0b=function(){
 /* ========== 8. 낱말 달리기 ========== */
 ACT_RENDER.ssing=function(){
   const A=phA(), B=phB();
-  const lex=new Set([...S().A.words,...S().B.words].map(w=>w.w));
+  const {canRead}=homeworkText([]);
+  const lex=new Set(orderedReadingWords(false).map(item=>item.w).filter(canRead));
+  const knownWords=new Set(Object.values(POOLS).flatMap(groups=>Object.values(groups).flat().map(entry=>entry[0])));
   const MODES={real:'의미 낱말', mix:'랜덤'};
   function swapPh(sy){
     const d=decompose(sy); if(!d) return null;
@@ -1698,11 +1700,11 @@ ACT_RENDER.ssing=function(){
       else if(stg().type==='cho'){ s1=compose(A,rnd(BASIC_VOW)); s2=compose(B,rnd(BASIC_VOW)); }
       else { s1=compose(rnd(BASIC_CHO),rnd(BASIC_VOW),A); s2=compose(rnd(BASIC_CHO),rnd(BASIC_VOW),B); }
       const w=R.random()<0.5? s1+s2 : s2+s1;
-      if(!lex.has(w)&&!(avoid&&avoid.has(w))) out.add(w);
+      if(canRead(w)&&!knownWords.has(w)&&!(avoid&&avoid.has(w))) out.add(w);
     }
     return [...out].slice(0,n);
   }
-  function neighborNonwords(n){
+  function neighborNonwords(n,avoid){
     const R=seededRng(pairSeed('ss-nbr')); const rnd=R.rnd;
     const out=new Set();
     const words=R.shuffle([...lex]);
@@ -1712,19 +1714,19 @@ ACT_RENDER.ssing=function(){
         const swapped=swapPh(w[i]);
         if(!swapped) continue;
         const cand=w.slice(0,i)+swapped+w.slice(i+1);
-        if(!lex.has(cand)&&cand!==w) out.add(cand);
+        if(!avoid.has(cand)&&canRead(cand)&&!knownWords.has(cand)&&cand!==w) out.add(cand);
       }
       if(out.size>=n) break;
     }
     let guard=0;
     const CH=['ㄱ','ㄴ','ㄷ','ㄹ','ㅁ','ㅂ','ㅅ','ㅈ'];
-    while(out.size<n&&guard++<120){
+    while(words.length&&out.size<n&&guard++<120){
       const w=rnd(words); const i=Math.floor(R.random()*w.length);
       const d=decompose(w[i]); if(!d) continue;
       const cand=w.slice(0,i)+compose(rnd(CH), d.jung, d.jong||null)+w.slice(i+1);
-      if(!lex.has(cand)&&cand!==w) out.add(cand);
+      if(canRead(cand)&&!knownWords.has(cand)&&cand!==w) out.add(cand);
     }
-    if(out.size<n) pureNonwords(n-out.size, out).forEach(x=>out.add(x));
+    if(out.size<n) pureNonwords(n-out.size, new Set([...out,...avoid])).forEach(x=>out.add(x));
     return [...out].slice(0,n);
   }
   let mode='real', items=[];
@@ -1733,7 +1735,7 @@ ACT_RENDER.ssing=function(){
     else {
       const r=shuffle([...lex]).slice(0,6).map(w=>({w,kind:'real'}));
       const n1=pureNonwords(3).map(w=>({w,kind:'non1'}));
-      const n2=neighborNonwords(3).map(w=>({w,kind:'non2'}));
+      const n2=neighborNonwords(3,new Set(n1.map(item=>item.w))).map(w=>({w,kind:'non2'}));
       items=shuffle([...r,...n1,...n2]);
     }
   }
@@ -1810,7 +1812,8 @@ ACT_RENDER.ssing=function(){
     $('fl-grid').innerHTML=items.map((it,i)=>`
       <button class="flu-word ${it.kind!=='real'?'nonword':''} ${errs.has(i)?'err':''}"
         ${it.kind==='non2'?'style="border-color:var(--purple)"':''} onclick="_flMark(${i})">${it.w}</button>`).join('');
-    $('fl-modenote').innerHTML='💡 '+NOTES[mode];
+    $('fl-start').disabled=running||!items.length;
+    $('fl-modenote').textContent=items.length?'💡 '+NOTES[mode]:'이 소리쌍에 맞는 의미 낱말이 없어요. 랜덤 연습이나 다른 소리쌍을 선택하세요.';
   }
   window._flMark=function(i){
     if(!running){ say(items[i].w); return; }
