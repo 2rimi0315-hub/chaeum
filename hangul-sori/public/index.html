@@ -660,12 +660,13 @@ function buildNonwords(A,B){
   const index=stageIdxOf();
   const pairs=CURRICULUM[index].pairs;
   const match=pairs.findIndex(p=>p.includes(A)&&p.includes(B));
-  if(match>=0) return NONWORD_LESSONS[index][match].slice();
+  if(match>=0 && !state.custom) return NONWORD_LESSONS[index][match].slice();
   // For a custom contrast, reuse examples containing either target from its stage.
   const pool=[...new Set(NONWORD_LESSONS[index].flat())];
   const allowed=homeworkText([]).canRead;
   const examples=pool.filter(w=>allowed(w)&&(hasPh(w,A)||hasPh(w,B)));
-  if(examples.length) return examples.slice(0,6);
+  const first=examples.find(w=>hasPh(w,A)), second=examples.find(w=>hasPh(w,B));
+  if(first&&second) return [...new Set([first,second,...examples])].slice(0,6);
   const typical=stg().type;
   const syllable=(p,v)=>typical==='cho'?compose(p,v):typical==='jung'?compose('ㄴ',p):compose('ㄴ',v,p);
   return [A,B].flatMap((p,i)=>['ㅏ','ㅜ','ㅣ'].map((v,j)=>{
