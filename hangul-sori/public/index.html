@@ -2336,10 +2336,15 @@ ACT_RENDER.read=function(){
 ACT_RENDER.dict=function(){
   const A=phA(), B=phB();
   let level='letter', items=[], idx=0, scored=false, revealed=false;
+  const nonwordReview=pendingReviewWords('dict',true);
+  function recordAnswer(ok){
+    if(level==='non') track(ok,cur(),'nonwords');
+    else track(ok,level==='word'?cur().w:null);
+  }
   function buildItems(){
     if(level==='letter') items=shuffle([A,B,A,B]);
     else if(level==='syll') items=shuffle([...S().syllA,...S().syllB]);
-    else if(level==='non') items=shuffle(S().nonwords.slice());
+    else if(level==='non') items=[...new Set([...nonwordReview,...shuffle(S().nonwords.slice())])];
     else items=orderedReadingWords($('dt-later').checked,'dict');
     idx=0;
   }
@@ -2391,7 +2396,7 @@ ACT_RENDER.dict=function(){
   }
   function show(){
     scored=false; revealed=false;
-    $('dt-round').textContent=(idx+1)+' / '+items.length+(level==='word' && cur()?.review?' · 지난 회기 복습':'');
+    $('dt-round').textContent=(idx+1)+' / '+items.length+((level==='word' && cur()?.review || level==='non' && nonwordReview.has(cur()))?' · 지난 회기 복습':'');
     $('dt-answer').textContent='';
     $('dt-fb').textContent=''; $('dt-fb').className='feedback';
     $('dt-judge').classList.add('hidden');
@@ -2418,13 +2423,13 @@ ACT_RENDER.dict=function(){
   };
   function score(ok){
     if(!revealed||scored) return; scored=true;
-    track(ok,level==='word'?cur().w:null);
+    recordAnswer(ok);
     fb($('dt-fb'), ok, '정확하게 썼어요! ⭐', '정답을 보며 한 번 더 써 봐요 (획순 지키기!)');
     if(idx<items.length-1) $('dt-next').classList.remove('hidden');
     else { confetti(); }
   }
   $('dt-o').onclick=()=>score(true);
-  $('dt-x').onclick=()=>{ if(!revealed||scored) return; track(false,level==='word'?cur().w:null); scored=false; ctx.clearRect(0,0,canvas.width,canvas.height); fb($('dt-fb'), false, '', '지우고 다시 한 번! 쓰면서 소리를 말해요'); };
+  $('dt-x').onclick=()=>{ if(!revealed||scored) return; recordAnswer(false); scored=false; ctx.clearRect(0,0,canvas.width,canvas.height); fb($('dt-fb'), false, '', '지우고 다시 한 번! 쓰면서 소리를 말해요'); };
   $('dt-next').onclick=()=>{ idx++; show(); };
   function setLevel(lv, btn){
     level=lv; buildItems(); show();
