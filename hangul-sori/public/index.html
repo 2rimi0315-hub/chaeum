@@ -734,7 +734,50 @@ function buildPair(){
 function S(){ return state.cur; }
 
 /* ---------- 학생별 저장 (이 기기 브라우저에 보관) ---------- */
-const STORE_KEY='hsy_students_v1';
+const HUB_ORIGIN='https://stellar-sunburst-e87ec6.netlify.app';
+const hubLesson=window.parent!==window && location.hash==='#integrated-lesson';
+let hubPupil=null, lastSubmission=null;
+let STORE_KEY='hsy_students_v1';
+function sendLesson(record){
+  const difficult=new Set(), notes=[];
+  for(const t of record.tasks){
+    notes.push(t.label+' '+t.c+'/'+t.t);
+    for(const [kind,items] of [['낱말',t.words],['무의미',t.nonwords]]){
+      if(!items)continue;
+      const errors=Object.keys(items).filter(w=>!items[w]);
+      errors.forEach(w=>difficult.add(w));
+      if(errors.length)notes.push(kind+' 도움: '+errors.join(', '));
+    }
+  }
+  for(const trial of record.flu){
+    notes.push((trial.label||'낱말 달리기')+' '+trial.wpm+' WPM, 오류 '+trial.errs+'개');
+    for(const item of trial.missedItems||[]){difficult.add(item.word);notes.push((item.real?'낱말':'무의미')+' 오류: '+item.word);}
+  }
+  parent.postMessage({type:'chaeum.lesson.save',pupil:hubPupil,id:record.lessonId,label:record.stage+' '+record.pair+' · 한글 소리 여행',notes:notes.join(' / ').slice(0,1200),words:[...difficult].slice(0,12)},HUB_ORIGIN);
+}
+function startHubLesson(){
+  document.getElementById('main').textContent='통합 홈페이지에서 선택한 아동을 불러오는 중입니다.';
+  window.addEventListener('message',event=>{
+    if(event.origin!==HUB_ORIGIN||event.source!==parent)return;
+    const m=event.data;
+    if(m?.type==='chaeum.lesson.init'&&!hubPupil&&/^[a-f0-9-]{36}$/i.test(m.pupil)&&typeof m.alias==='string'){
+      hubPupil=m.pupil;STORE_KEY='hsy_hub_v1_'+hubPupil;loadStore();
+      let st=store.students.find(x=>x.id===hubPupil);
+      if(!st){st={id:hubPupil,records:[]};store.students.push(st);}
+      st.name=m.alias.replace(/[<>&"']/g,c=>({'<':'＜','>':'＞','&':'＆','"':'＂',"'":'＇'}[c]));
+      loadStudent(hubPupil);goHome();
+      for(const r of st.records||[])if(r.lessonId&&!r.hubSaved)sendLesson(r);
+    }
+    if(m?.type==='chaeum.lesson.result'&&hubPupil&&m.pupil===hubPupil){
+      const r=curStudent()?.records?.find(r=>r.lessonId===m.id);
+      if(!r)return;
+      if(m.ok){r.hubSaved=true;saveStore();}
+      if(state.currentAct==='eval')openAct('eval');
+    }
+  });
+  parent.postMessage({type:'chaeum.lesson.ready'},HUB_ORIGIN);
+}
+
 let store={students:[], currentId:null};
 function loadStore(){
   try{ const raw=localStorage.getItem(STORE_KEY); if(raw) store=JSON.parse(raw)||store; }catch(e){}
@@ -1285,7 +1328,7 @@ function renderHome(){
   });
   h+=`</div></div>
     <div class="panel" style="flex:1 1 260px;order:-1">
-      <h3>① 학생 확인 — 이름·생년월일 <span style="font-weight:400">(기록이 학생별로 저장돼요)</span></h3>
+      ${hubLesson?`<h3>통합 홈페이지에서 선택한 아동</h3><strong>${curStudent()?.name||""}</strong>`:`      <h3>① 학생 확인 — 이름·생년월일 <span style="font-weight:400">(기록이 학생별로 저장돼요)</span></h3>
       <div class="pair-chips">
         ${store.students.map(st=>`<button class="pair-chip ${st.id===store.currentId?'sel':''}" onclick="loadStudent('${st.id}');renderHome()">${st.name}</button>`).join('')||'<span class="mini-note">아직 등록된 학생이 없어요 — 아래에서 추가하세요</span>'}
       </div>
@@ -1299,6 +1342,7 @@ function renderHome(){
           <button class="big-btn soft" style="padding:10px 16px" onclick="addStudentFromInput()">➕ 추가</button>
         </div>
       </div>
+`}
       <div class="mini-note">모은 별 ⭐${state.stars} · 오른쪽 위 <b>📖 스크립트</b>를 켜면 지도어가 표시됩니다.</div>
     </div>
   </div>
@@ -1483,7 +1527,7 @@ function renderHistory(){
     const missed=[...new Set((r.flu||[]).flatMap(trial=>(trial.missedItems||[]).filter(item=>/^[가-힣]+$/.test(item.word)).map(item=>item.real?item.word:item.word+' (무의미)')))];
     const flu=(r.flu&&r.flu.length)?` · 읽기 ${r.flu.map(f=>f.wpm).join('→')}wpm${missed.length?' · 낱말 달리기 오류: '+missed.join(', '):''}`:'';
     h+=`<tr><td>${r.date.slice(0,10)}</td><td>${r.stage} ${r.pair}</td>
-      <td style="font-size:13px">${tasks}${flu}</td>
+      <td style="font-size:13px">${tasks}${flu}${hubLesson&&r.lessonId?(r.hubSaved?'<br>통합 기록 저장됨':`<br>통합 저장 대기 <button onclick="sendLesson(curStudent().records[${realIdx}])">다시 저장</button>`):''}</td>
       <td class="${r.pass?'eval-100':'eval-low'}">${r.pass?'도달':'미도달'}</td>
       <td><button style="color:var(--a);font-weight:700" onclick="deleteRecord(${realIdx})">✕</button></td></tr>`;
   });
@@ -1497,13 +1541,23 @@ function saveSessionRecord(){
   if(!rows.length&&!state.fluTrials.length){ alert('저장할 활동 기록이 아직 없어요.'); return; }
   const pass=rows.length>0&&rows.every(k=>state.session[k].c===state.session[k].t);
   st.records=st.records||[];
+  if(hubLesson && lastSubmission?.session===state.session && lastSubmission.signature===JSON.stringify([state.session,state.fluTrials])){
+    if(!lastSubmission.record.hubSaved)sendLesson(lastSubmission.record);
+    return;
+  }
   st.records.push({
+    ...(hubLesson?{lessonId:crypto.randomUUID(),hubSaved:false}:{}),
     date:new Date().toISOString(),
     stage:stg().name, pair:phA()+'-'+phB(),
     tasks:rows.map(k=>({label:EVAL_LABELS[k], c:state.session[k].c, t:state.session[k].t, activity:k, ...(state.session[k].words ? {words:{...state.session[k].words}} : {}), ...(state.session[k].nonwords ? {nonwords:{...state.session[k].nonwords}} : {})})),
     flu:state.fluTrials.slice(), stars:state.stars, pass
   });
   syncToStudent(); saveStore();
+  if(hubLesson){
+    const record=st.records.at(-1);
+    lastSubmission={session:state.session,signature:JSON.stringify([state.session,state.fluTrials]),record};
+    sendLesson(record);
+  }
   confetti(); openAct('eval');
 }
 function deleteRecord(i){
@@ -1943,10 +1997,8 @@ ACT_RENDER.para=function(){
 /* ---------- 시작 ---------- */
 document.getElementById('footer-logo').innerHTML=brandSymbol(84);
 document.getElementById('copy-year').textContent=new Date().getFullYear();
-loadStore();
-if(store.currentId&&curStudent()) loadStudent(store.currentId);
-else buildPair();
-goHome();
+if(hubLesson)startHubLesson();
+else{loadStore();if(store.currentId&&curStudent())loadStudent(store.currentId);else buildPair();goHome();}
 </script>
 <script>
 /* ========== 새 음운인식 활동 ========== */
