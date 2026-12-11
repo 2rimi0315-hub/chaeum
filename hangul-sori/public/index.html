@@ -1485,7 +1485,8 @@ function renderHistory(){
       const helped=Object.keys(t.words||{}).filter(w=>t.words[w]===false && /^[가-힣]+$/.test(w));
       return t.label.split(' (')[0]+' '+Math.round(t.c/t.t*100)+'%'+(helped.length?' (도움: '+helped.join(', ')+')':'');
     }).join(' · ')||'-';
-    const flu=(r.flu&&r.flu.length)?` · 읽기 ${r.flu.map(f=>f.wpm).join('→')}wpm`:'';
+    const missed=[...new Set((r.flu||[]).flatMap(trial=>(trial.missedItems||[]).filter(item=>/^[가-힣]+$/.test(item.word)).map(item=>item.real?item.word:item.word+' (무의미)')))];
+    const flu=(r.flu&&r.flu.length)?` · 읽기 ${r.flu.map(f=>f.wpm).join('→')}wpm${missed.length?' · 낱말 달리기 오류: '+missed.join(', '):''}`:'';
     h+=`<tr><td>${r.date.slice(0,10)}</td><td>${r.stage} ${r.pair}</td>
       <td style="font-size:13px">${tasks}${flu}</td>
       <td class="${r.pass?'eval-100':'eval-low'}">${r.pass?'도달':'미도달'}</td>
@@ -1843,7 +1844,8 @@ ACT_RENDER.ssing=function(){
     const sec=(performance.now()-startT)/1000;
     const correct=items.length-errs.size;
     const wpm=Math.round(correct/(sec/60));
-    state.fluTrials.push({mode, label:MODES[mode], sec:sec.toFixed(1), errs:errs.size, wpm});
+    const missedItems=[...errs].map(index=>({word:items[index].w,real:items[index].kind==='real'}));
+    state.fluTrials.push({mode, label:MODES[mode], sec:sec.toFixed(1), errs:errs.size, wpm, missedItems});
     $('fl-start').disabled=false; $('fl-stop').disabled=true;
     fb($('fl-fb'),true,`${MODES[mode]} ${myTrials().length}회: ${sec.toFixed(1)}초, 오류 ${errs.size}개 (분당 ${wpm}단어)`);
     renderChart();
@@ -2202,6 +2204,11 @@ function pendingReviewWords(activity){
       if(task.activity!==activity) continue;
       for(const [word,independent] of Object.entries(task.words||{})){
         if(independent) pending.delete(word); else pending.add(word);
+      }
+    }
+    if(activity==='read'){
+      for(const trial of record.flu||[]){
+        for(const item of trial.missedItems||[]) if(item.real) pending.add(item.word);
       }
     }
   }
