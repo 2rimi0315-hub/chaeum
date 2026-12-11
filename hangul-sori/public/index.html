@@ -655,30 +655,23 @@ function seededRng(seedStr){
   };
 }
 function pairSeed(tag){ const [A,B]=stg().pairs[state.custom?0:state.pairIdx]; return stg().type+'|'+A+'|'+B+'|'+(tag||''); }
+const NONWORD_LESSONS = [[["다누마","부나두","나구마","무다누","바누다","구바누"],["노더마","버소누","고버나","서모두","도너무","보버다"],["사노바","노가모","고마모","노바마","가모나","도바모"],["너구머","부거누","무서두","누더부","구거무","서두너"],["그비느","드디므","디드비","시므니","스미드","비느므"]],[["기누가","니기누","누고기","누기나","고누기","노구니"],["다무디","무도미","도미두","무디도","두미도","두무도"],["수바시","비소부","바수비","소비소","비시바","소부시"],["자루조","루주리","라조루","루지라","라자로","로조리"]],[["삭난","닌독","눈닉","믹닌","국둔","속난"],["밈닫","뭄빋","삳숨","담딛","딛봄","눔돋"],["빕붕","곱공","동맙","딩눕","둡농","갑둥"],["논굴닐","솔문닐","민돌눈","닐민","민말닐","문길논"]],[["토쿤","타칵","쿠틸","키톰","티쿰","타킴"],["차품","푸칠","추팜","차핌","푸참","팡총"],["키합","하킴","홍칼","훙쿨","히킴","카홈"],["투홈","히톰","하툴","홈타","티혿","타훔"]],[["꾸띤","꾸띰","꼬똔","꾸뚜","꼼똑","똔깍"],["따쭌","짜띠","뚠쫍","또쭏","쭈띧","찌띠"],["꿀씨꾸","꾸씹","낄쏨","쑹깓","쌈깜","꼬쏩"],["쑨빠","씨뽀","싸뿌","싸삥","삔쏜","싸뿡"]],[["묘먀","뱌됴","됴먀","쇼냐","냐됴","뱌뵤"],["뎌뉴","듀겨","며뮤","벼듀","벼슈","규뎌"],["냐녀","샤벼","겨샤","셔댜","며뱌","셔뱌"],["뮤쇼","규뵤","슈됴","슈쇼","뵤규","쇼슈"]],[["뫄숴","놔궈","돠둬","과숴","붜돠","놔붜"],["뉘뫼","뒤쇠뉘","뇌뉘","뷔뵈","되뷔","뫼귀뷔"],["과되뫄","뇌과뵈","괴놔뫄","뵈봐괴","쇠봐뫄","뫼뫄"],["뷔둬","뒤둬","뭐쉬","뒤눠","숴뷔","뒤궈"]]];
 function buildNonwords(A,B){
-  const R=seededRng(pairSeed('non')); const rnd=R.rnd;
-  const out=new Set(); let guard=0;
-  const lex=new Set([...state.cur.A.words,...state.cur.B.words].map(w=>w.w));
-  const adv=stg().type==='cho'&&stageIdxOf()>=3; // 거센·된소리 단계부터 무의미 낱말에도 기본 종성
-  const SON=['ㄴ','ㄹ','ㅁ','ㅇ'], FIN=['ㄱ','ㄴ','ㄷ','ㄹ','ㅁ','ㅂ','ㅇ'];
-  while(out.size<6&&guard++<80){
-    let s1,s2;
-    if(stg().type==='jung'){ s1=compose(rnd(BASIC_CHO),A); s2=compose(rnd(BASIC_CHO),B); }
-    else if(stg().type==='cho'){ s1=compose(A,rnd(BASIC_VOW)); s2=compose(B,rnd(BASIC_VOW)); }
-    else { s1=compose(rnd(BASIC_CHO),rnd(BASIC_VOW),A); s2=compose(rnd(BASIC_CHO),rnd(BASIC_VOW),B); }
-    let w=R.random()<0.5? s1+s2 : s2+s1;
-    if(adv){
-      const ch=[...w];
-      // 마지막 음절 종성 (어말 위치 — 대표음 그대로 읽히는 기본 종성만)
-      if(R.random()<0.6){ const d=decompose(ch[1]); ch[1]=compose(d.cho,d.jung,rnd(FIN)); }
-      // 첫 음절엔 공명 종성만 — 뒤 초성이 ㅎ이면 격음화가 생기므로 제외
-      const d2=decompose(ch[1]);
-      if(R.random()<0.4&&d2.cho!=='ㅎ'){ const d=decompose(ch[0]); ch[0]=compose(d.cho,d.jung,rnd(SON)); }
-      w=ch.join('');
-    }
-    if(!lex.has(w)) out.add(w);
-  }
-  return [...out];
+  const index=stageIdxOf();
+  const pairs=CURRICULUM[index].pairs;
+  const match=pairs.findIndex(p=>p.includes(A)&&p.includes(B));
+  if(match>=0) return NONWORD_LESSONS[index][match].slice();
+  // For a custom contrast, reuse examples containing either target from its stage.
+  const pool=[...new Set(NONWORD_LESSONS[index].flat())];
+  const allowed=homeworkText([]).canRead;
+  const examples=pool.filter(w=>allowed(w)&&(hasPh(w,A)||hasPh(w,B)));
+  if(examples.length) return examples.slice(0,6);
+  const typical=stg().type;
+  const syllable=(p,v)=>typical==='cho'?compose(p,v):typical==='jung'?compose('ㄴ',p):compose('ㄴ',v,p);
+  return [A,B].flatMap((p,i)=>['ㅏ','ㅜ','ㅣ'].map((v,j)=>{
+    const other=i===0?B:A;
+    return syllable(p,v)+syllable(other,v)+(typical==='jung'?compose(['ㄷ','ㅁ','ㅂ'][j],p):syllable(p,'ㅗ'));
+  }));
 }
 function josa(word, withJong, noJong){
   const d=decompose(word.charAt(word.length-1));
@@ -1683,62 +1676,14 @@ ACT_RENDER.ssing=function(){
   const A=phA(), B=phB();
   const {canRead}=homeworkText([]);
   const lex=new Set(orderedReadingWords(false).map(item=>item.w).filter(canRead));
-  const knownWords=new Set(Object.values(POOLS).flatMap(groups=>Object.values(groups).flat().map(entry=>entry[0])));
   const MODES={real:'의미 낱말', mix:'랜덤'};
-  function swapPh(sy){
-    const d=decompose(sy); if(!d) return null;
-    const t=stg().type;
-    if(t==='jung'&&(d.jung===A||d.jung===B)) return compose(d.cho, d.jung===A?B:A, d.jong||null);
-    if(t==='cho'&&(d.cho===A||d.cho===B)) return compose(d.cho===A?B:A, d.jung, d.jong||null);
-    if(t==='jong'&&(d.jong===A||d.jong===B)) return compose(d.cho, d.jung, d.jong===A?B:A);
-    return null;
-  }
-  function pureNonwords(n, avoid){
-    const R=seededRng(pairSeed('ss-pure')); const rnd=R.rnd;
-    const out=new Set(); let guard=0;
-    while(out.size<n&&guard++<200){
-      let s1,s2;
-      if(stg().type==='jung'){ s1=compose(rnd(BASIC_CHO),A); s2=compose(rnd(BASIC_CHO),B); }
-      else if(stg().type==='cho'){ s1=compose(A,rnd(BASIC_VOW)); s2=compose(B,rnd(BASIC_VOW)); }
-      else { s1=compose(rnd(BASIC_CHO),rnd(BASIC_VOW),A); s2=compose(rnd(BASIC_CHO),rnd(BASIC_VOW),B); }
-      const w=R.random()<0.5? s1+s2 : s2+s1;
-      if(canRead(w)&&!knownWords.has(w)&&!(avoid&&avoid.has(w))) out.add(w);
-    }
-    return [...out].slice(0,n);
-  }
-  function neighborNonwords(n,avoid){
-    const R=seededRng(pairSeed('ss-nbr')); const rnd=R.rnd;
-    const out=new Set();
-    const words=R.shuffle([...lex]);
-    for(const w of words){
-      for(let i=0;i<w.length;i++){
-        if(out.size>=n) break;
-        const swapped=swapPh(w[i]);
-        if(!swapped) continue;
-        const cand=w.slice(0,i)+swapped+w.slice(i+1);
-        if(!avoid.has(cand)&&canRead(cand)&&!knownWords.has(cand)&&cand!==w) out.add(cand);
-      }
-      if(out.size>=n) break;
-    }
-    let guard=0;
-    const CH=['ㄱ','ㄴ','ㄷ','ㄹ','ㅁ','ㅂ','ㅅ','ㅈ'];
-    while(words.length&&out.size<n&&guard++<120){
-      const w=rnd(words); const i=Math.floor(R.random()*w.length);
-      const d=decompose(w[i]); if(!d) continue;
-      const cand=w.slice(0,i)+compose(rnd(CH), d.jung, d.jong||null)+w.slice(i+1);
-      if(canRead(cand)&&!knownWords.has(cand)&&cand!==w) out.add(cand);
-    }
-    if(out.size<n) pureNonwords(n-out.size, new Set([...out,...avoid])).forEach(x=>out.add(x));
-    return [...out].slice(0,n);
-  }
   let mode='real', items=[];
   function buildItems(){
     if(mode==='real') items=shuffle([...lex]).slice(0,12).map(w=>({w,kind:'real'}));
     else {
       const r=shuffle([...lex]).slice(0,6).map(w=>({w,kind:'real'}));
-      const n1=pureNonwords(3).map(w=>({w,kind:'non1'}));
-      const n2=neighborNonwords(3,new Set(n1.map(item=>item.w))).map(w=>({w,kind:'non2'}));
-      items=shuffle([...r,...n1,...n2]);
+      const nonwords=shuffle(S().nonwords.filter(canRead)).slice(0,6).map(w=>({w,kind:'non1'}));
+      items=shuffle([...r,...nonwords]);
     }
   }
   let running=false, startT=0, timerInt=null;
