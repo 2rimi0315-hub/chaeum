@@ -1510,6 +1510,11 @@ ACT_RENDER.eval=function(){
       <button class="big-btn soft" onclick="goHome()">⚙️ 설정으로</button>
     </div>`;
 };
+function lessonDate(value){
+  if(!value || /^\d{4}-\d{2}-\d{2}$/.test(value)) return value||'';
+  const date=new Date(value);
+  return Number.isNaN(date.getTime())?'':date.toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
+}
 function renderHistory(){
   const st=curStudent();
   if(!st) return '<div class="mini-note center" style="margin-top:16px">홈 화면에서 학생을 등록하면 회기 기록을 저장할 수 있어요.</div>';
@@ -1526,7 +1531,7 @@ function renderHistory(){
     }).join(' · ')||'-';
     const missed=[...new Set((r.flu||[]).flatMap(trial=>(trial.missedItems||[]).filter(item=>/^[가-힣]+$/.test(item.word)).map(item=>item.real?item.word:item.word+' (무의미)')))];
     const flu=(r.flu&&r.flu.length)?` · 읽기 ${r.flu.map(f=>f.wpm).join('→')}wpm${missed.length?' · 낱말 달리기 오류: '+missed.join(', '):''}`:'';
-    h+=`<tr><td>${r.date.slice(0,10)}</td><td>${r.stage} ${r.pair}</td>
+    h+=`<tr><td>${lessonDate(r.date)}</td><td>${r.stage} ${r.pair}</td>
       <td style="font-size:13px">${tasks}${flu}${hubLesson&&r.lessonId?(r.hubSaved?'<br>통합 기록 저장됨':`<br>통합 저장 대기 <button onclick="sendLesson(curStudent().records[${realIdx}])">다시 저장</button>`):''}</td>
       <td class="${r.pass?'eval-100':'eval-low'}">${r.pass?'도달':'미도달'}</td>
       <td><button style="color:var(--a);font-weight:700" onclick="deleteRecord(${realIdx})">✕</button></td></tr>`;
@@ -1565,16 +1570,28 @@ function deleteRecord(i){
   st.records.splice(i,1); saveStore(); openAct('eval');
 }
 function exportCSV(){
-  const st=curStudent(); if(!st||!(st.records||[]).length) return;
-  const rows=[['날짜','학생','생년월일','단계','음소쌍','과제','정반응','시도','정반응률','준거']];
-  st.records.forEach(r=>{
-    r.tasks.forEach(t=>rows.push([r.date.slice(0,10),st.name,st.birth||'',r.stage,r.pair,t.label,t.c,t.t,Math.round(t.c/t.t*100)+'%',r.pass?'도달':'미도달']));
-    (r.flu||[]).forEach((f,i)=>rows.push([r.date.slice(0,10),st.name,st.birth||'',r.stage,r.pair,'낱말 달리기 '+(f.label||'')+' '+(i+1)+'회',f.wpm+'wpm',f.sec+'초','오류 '+f.errs+'개','']));
-  });
-  const csv='\uFEFF'+rows.map(r=>r.map(c=>String(c).replace(/,/g,' ')).join(',')).join('\n');
+  const st=curStudent(); if(!st||!st.records?.length) return;
+  const rows=[['날짜','학생','생년월일','단계','음소쌍','과제','정반응','시도','정반응률','준거','분당 읽은 낱말 수','측정 시간(초)','오류 수']];
+  for(const record of st.records){
+    const common=[lessonDate(record.date),st.name,st.birth||'',record.stage,record.pair];
+    for(const t of record.tasks||[]){
+      rows.push([...common,t.label,t.c,t.t,t.t?Math.round(t.c/t.t*100)+'%':'',record.pass?'도달':'미도달','','','']);
+    }
+    (record.flu||[]).forEach((f,i)=>{
+      const label=['낱말 달리기',f.label,(i+1)+'회'].filter(Boolean).join(' ');
+      rows.push([...common,label,'','','','',f.wpm,f.sec,f.errs]);
+    });
+  }
+  function cell(value){
+    let text=String(value??'');
+    if(typeof value==='string' && /^\s*[=+@-]/.test(text)) text="'"+text;
+    return '"'+text.replace(/"/g,'""')+'"';
+  }
+  const csv='\uFEFF'+rows.map(row=>row.map(cell).join(',')).join('\r\n');
   const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-  a.download=st.name+'_회기기록.csv'; a.click();
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.href=url; a.download=st.name+'_회기기록.csv'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 function advancePair(){
   if(state.custom) return;
