@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>무의미 낱말 음성 검수 · 한글 소리 여행</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f7f4;color:#19352d;font:1rem/1.6 "Malgun Gothic",sans-serif}main{max-width:640px;margin:6vh auto;padding:24px}h1{font-size:clamp(1.6rem,5vw,2.2rem);margin:.2em 0}section{background:white;border:1px solid #c9d9cf;border-radius:16px;padding:22px;margin:18px 0}button,input{font:inherit;border:1px solid #96b2a5;border-radius:8px;padding:9px 12px}button{background:#fff;color:#204c3c;cursor:pointer}button:disabled{opacity:.45;cursor:default}button.primary,button[aria-pressed=true]{background:#235943;color:white}label{display:block;margin:16px 0 4px}input{width:100%;margin-bottom:12px}p{margin:8px 0}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}nav{display:flex;justify-content:space-between;align-items:center}strong{font-size:1.4em}ul{padding-left:24px}small{color:#456355}
+</style>
+<main><small>한글 소리 여행 · 교사용</small><h1>무의미 낱말 음성 검수</h1>
+<p>보통 속도로 먼저 듣고 들린 대로 적으세요. 천천히 다시 듣고 목표 낱말과 비교할 수 있어요.</p>
+<section><nav aria-label="문항 이동"><button id="prev">이전</button><b id="position"></b><button id="next">다음</button></nav>
+<label>음성 재생</label><div class="row"><button class="primary" id="normal">▶ 보통</button><button id="slow">▶ 천천히</button></div>
+<label for="heard">들린 대로 적기</label><input id="heard" autocomplete="off" placeholder="들린 음절"><button id="reveal">목표 낱말 보기</button>
+<div id="answer" hidden><p>목표 낱말　<strong id="target"></strong></p><div class="row"><button id="clear">또렷하게 들림</button><button id="review">재검토 필요</button></div></div>
+<p role="status" id="message"></p></section><section><b id="progress"></b><p id="flagged"></p><small>검수 기록은 이 브라우저에 저장됩니다.</small></section></main>
+<script>
+const words=["차핌","사노바","두무도","타훔","눈닉","루주리","솔문닐","무서두","디드비","너구머","히톰","두미도","고버나","누고기","뇌과뵈","문길논","히킴","도미두","스미드","그비느","노더마"];
+const key='chaeum.nonword-audio-review.v1';
+const ui=id=>document.getElementById(id);
+let state={notes:{},index:0};
+try{const saved=JSON.parse(localStorage.getItem(key));if(saved&&saved.notes&&typeof saved.notes==='object'&&Number.isInteger(saved.index)&&saved.index>=0&&saved.index<words.length)state=saved}catch{}
+const player=new Audio();
+function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{ui('message').textContent='이 브라우저에서는 기록을 저장할 수 없어요.'}}
+function item(){return state.notes[words[state.index]]??={};}
+function summary(){
+ const marked=words.filter(w=>state.notes[w]?.decision);
+ ui('progress').textContent='검수 완료 '+marked.length+' / '+words.length;
+ const flagged=marked.filter(w=>state.notes[w].decision==='review');
+ ui('flagged').textContent=flagged.length?'재검토 문항　'+flagged.map(w=>(words.indexOf(w)+1)+'번').join(', '):'재검토로 표시한 문항이 없습니다.';
+}
+function draw(){
+ player.pause();ui('message').textContent='';ui('position').textContent=(state.index+1)+' / '+words.length;
+ ui('prev').disabled=state.index===0;ui('next').disabled=state.index===words.length-1;
+ const entry=item();ui('heard').value=entry.text||'';ui('answer').hidden=!entry.shown;
+ ui('target').textContent=entry.shown?words[state.index]:'';ui('reveal').hidden=!!entry.shown;
+ for(const id of ['clear','review'])ui(id).setAttribute('aria-pressed',String(entry.decision===id));
+ summary();
+}
+for(const [id,delta] of [['prev',-1],['next',1]])ui(id).onclick=()=>{state.index+=delta;draw();save()};
+ui('heard').oninput=()=>{item().text=ui('heard').value;save()};
+ui('reveal').onclick=()=>{item().shown=true;draw();save()};
+for(const id of ['clear','review'])ui(id).onclick=()=>{item().decision=id;draw();save()};
+for(const id of ['normal','slow'])ui(id).onclick=async()=>{
+ const i=state.index;ui('message').textContent='';
+ player.src='audio/'+encodeURIComponent(words[i]+(id==='slow'?'@slow':''))+'.mp3';
+ try{await player.play()}catch(e){if(state.index===i&&e.name!=='AbortError')ui('message').textContent='음성을 재생할 수 없어요. 연결을 확인하고 다시 눌러 주세요.'}
+};
+draw();
+</script></html>
