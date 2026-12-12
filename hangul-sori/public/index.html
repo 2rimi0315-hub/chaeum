@@ -1541,8 +1541,9 @@ function saveSessionRecord(){
   if(!rows.length&&!state.fluTrials.length){ alert('저장할 활동 기록이 아직 없어요.'); return; }
   const pass=rows.length>0&&rows.every(k=>state.session[k].c===state.session[k].t);
   st.records=st.records||[];
-  if(hubLesson && lastSubmission?.session===state.session && lastSubmission.signature===JSON.stringify([state.session,state.fluTrials])){
-    if(!lastSubmission.record.hubSaved)sendLesson(lastSubmission.record);
+  const signature=JSON.stringify([state.session,state.fluTrials]);
+  if(lastSubmission?.session===state.session && lastSubmission.signature===signature && st.records.includes(lastSubmission.record)){
+    if(hubLesson && !lastSubmission.record.hubSaved)sendLesson(lastSubmission.record);
     return;
   }
   st.records.push({
@@ -1553,11 +1554,9 @@ function saveSessionRecord(){
     flu:state.fluTrials.slice(), stars:state.stars, pass
   });
   syncToStudent(); saveStore();
-  if(hubLesson){
-    const record=st.records.at(-1);
-    lastSubmission={session:state.session,signature:JSON.stringify([state.session,state.fluTrials]),record};
-    sendLesson(record);
-  }
+  const record=st.records.at(-1);
+  lastSubmission={session:state.session,signature,record};
+  if(hubLesson)sendLesson(record);
   confetti(); openAct('eval');
 }
 function deleteRecord(i){
