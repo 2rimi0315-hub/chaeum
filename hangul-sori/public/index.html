@@ -2222,14 +2222,6 @@ function orderedReadingWords(includeLater,activity){
   function append(word){
     if (!deck.has(word)) deck.set(word,{w:word,e:pictures.get(word)||''});
   }
-  if(activity){
-    for(const word of pendingReviewWords(activity)){
-      if(pictures.has(word)){
-        append(word);
-        deck.get(word).review=true;
-      }
-    }
-  }
   if(stage===0 && targets.includes('ㅏ') && targets.includes('ㅜ')){
     ['사자','바다','구두','우주','누나'].forEach(append);
   }
@@ -2240,13 +2232,26 @@ function orderedReadingWords(includeLater,activity){
       }
     }
   }
-  return [...deck.values()];
+  const review=[];
+  if(activity){
+    for(const word of pendingReviewWords(activity)){
+      if(!deck.has(word)) continue;
+      review.push({...deck.get(word),review:true});
+      deck.delete(word);
+    }
+  }
+  return [...review,...deck.values()];
+}
+
+function lessonNonwordReview(activity){
+  const pending=pendingReviewWords(activity,true);
+  return new Set(S().nonwords.filter(word=>pending.has(word)));
 }
 
 ACT_RENDER.read=function(){
   const A=phA(), B=phB();
   let level='letter', items=[], idx=0, scored=false;
-  const nonwordReview=pendingReviewWords('read',true);
+  const nonwordReview=lessonNonwordReview('read');
   function buildItems(){
     if(level==='letter') items=shuffle([A,B,A,B]);
     else if(level==='syll') items=shuffle([...S().syllA,...S().syllB]);
@@ -2334,7 +2339,7 @@ ACT_RENDER.read=function(){
 ACT_RENDER.dict=function(){
   const A=phA(), B=phB();
   let level='letter', items=[], idx=0, scored=false, revealed=false;
-  const nonwordReview=pendingReviewWords('dict',true);
+  const nonwordReview=lessonNonwordReview('dict');
   function recordAnswer(ok){
     if(level==='non') track(ok,cur(),'nonwords');
     else track(ok,level==='word'?cur().w:null);
