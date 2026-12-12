@@ -2389,7 +2389,7 @@ ACT_RENDER.dict=function(){
   function playCur(rate){
     if(level==='letter') say(sayName(cur()), rate||0.75);
     else if(level==='syll') say(cur(), rate||0.8);
-    else if(level==='non') say(cur(), rate||0.7);
+    else if(level==='non') say(cur(), rate);
     else say(cur().w, rate);
   }
   function show(){
