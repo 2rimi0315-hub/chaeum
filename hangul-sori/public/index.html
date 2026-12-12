@@ -2484,15 +2484,30 @@ function homeworkText(words){
 
 ACT_RENDER.hw=function(){
   const A=phA(), B=phB();
-  const saved=(curStudent()?.records||[]).slice().reverse().find(r=>
-    new Date(r.date).toDateString()===new Date().toDateString() &&
-    r.stage===stg().name && r.pair===A+'-'+B && r.tasks?.some(t=>t.activity==='dict' && t.words));
-  const results=state.session.dict?.words || saved?.tasks.find(t=>t.activity==='dict' && t.words)?.words;
-  const practiced=Object.keys(results||{}).filter(w=>/^[가-힣]+$/.test(w));
+  const eligible=new Set(orderedReadingWords(!!state.includeLaterWords).map(item=>item.w));
+  const outcomes=new Map();
+  const today=new Date().toDateString();
+  const records=(curStudent()?.records||[]).filter(r=>
+    new Date(r.date).toDateString()===today && r.stage===stg().name && r.pair===A+'-'+B);
+  for(const activity of ['dict','read']){
+    const latest=new Map();
+    for(const record of records){
+      for(const task of record.tasks||[]){
+        if(task.activity===activity){
+          for(const [word,ok] of Object.entries(task.words||{})) latest.set(word,ok);
+        }
+      }
+    }
+    for(const [word,ok] of Object.entries(state.session[activity]?.words||{})) latest.set(word,ok);
+    for(const [word,ok] of latest){
+      if(eligible.has(word)) outcomes.set(word,(outcomes.get(word)??true)&&ok);
+    }
+  }
+  const practiced=[...outcomes.keys()];
   const {canRead}=homeworkText([]);
   const words=practiced.length
-    ? [...practiced.filter(w=>!results[w]),...practiced.filter(w=>results[w])].slice(0,6)
-    : shuffle(orderedReadingWords(false).map(w=>w.w).filter(canRead)).slice(0,6);
+    ? [...practiced.filter(w=>!outcomes.get(w)),...practiced.filter(w=>outcomes.get(w))].slice(0,6)
+    : shuffle([...eligible].filter(w=>state.includeLaterWords||canRead(w))).slice(0,6);
   const {sents,paraTxt}=homeworkText(words);
   const st=curStudent();
   function traceCells(ch,n){
@@ -2534,7 +2549,7 @@ ACT_RENDER.hw=function(){
       `:''}
       <div style="margin-top:14px;font-size:12px;color:#777">✅ 다 쓰면 보호자님이 확인해 주세요: 따라쓰기 ⬜ · 보고쓰기 ⬜ · 소리 내어 읽기 ⬜ &nbsp;|&nbsp; ${BRAND}언어학습연구소</div>
     </div>
-    <div class="mini-note">${practiced.length?'오늘 받아쓰기에서 도움이 필요했던 낱말부터 실었어요.':'오늘 받아쓰기 기록이 없어 현재 음소쌍의 낱말로 구성했어요.'}</div>`);
+    <div class="mini-note">${practiced.length?'오늘 읽기·받아쓰기에서 연습한 낱말이에요. 도움이 필요했던 낱말을 먼저 실었어요.':'현재 범위에서 연습한 의미 낱말 기록이 없어 선택한 음소쌍의 낱말로 구성했어요.'}</div>`);
 };
 </script>
 <style>
