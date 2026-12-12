@@ -750,7 +750,7 @@ function sendLesson(record){
     }
   }
   for(const trial of record.flu){
-    notes.push((trial.label||'낱말 달리기')+' '+trial.wpm+' WPM, 오류 '+trial.errs+'개');
+    notes.push((trial.label||'낱말 달리기')+' 분당 정확 낱말 '+trial.wpm+'개, 오류 '+trial.errs+'개');
     for(const item of trial.missedItems||[]){difficult.add(item.word);notes.push((item.real?'낱말':'무의미')+' 오류: '+item.word);}
   }
   parent.postMessage({type:'chaeum.lesson.save',pupil:hubPupil,id:record.lessonId,label:record.stage+' '+record.pair+' · 한글 소리 여행',notes:notes.join(' / ').slice(0,1200),words:[...difficult].slice(0,12)},HUB_ORIGIN);
@@ -1473,7 +1473,7 @@ ACT_RENDER.eval=function(){
   let fluH='';
   if(state.fluTrials.length){
     fluH='<h4 style="margin:14px 0 4px">🏁 낱말 달리기 기록</h4>'+state.fluTrials.map((t,i)=>
-      `<div class="mini-note">${i+1}회 — ${t.sec}초 · 오류 ${t.errs}개 · 분당 ${t.wpm}단어</div>`).join('');
+      `<div class="mini-note">${i+1}회 — ${t.sec}초 · 오류 ${t.errs}개 · 분당 정확 낱말 ${t.wpm}개</div>`).join('');
   }
   const [A,B]=[phA(),phB()];
   // 다음 음소쌍 계산
@@ -1530,7 +1530,7 @@ function renderHistory(){
       return t.label.split(' (')[0]+' '+Math.round(t.c/t.t*100)+'%'+(helped.length?' (도움: '+helped.join(', ')+')':'');
     }).join(' · ')||'-';
     const missed=[...new Set((r.flu||[]).flatMap(trial=>(trial.missedItems||[]).filter(item=>/^[가-힣]+$/.test(item.word)).map(item=>item.real?item.word:item.word+' (무의미)')))];
-    const flu=(r.flu&&r.flu.length)?` · 읽기 ${r.flu.map(f=>f.wpm).join('→')}wpm${missed.length?' · 낱말 달리기 오류: '+missed.join(', '):''}`:'';
+    const flu=(r.flu&&r.flu.length)?` · 분당 정확 낱말 ${r.flu.map(f=>f.wpm).join('→')}개${missed.length?' · 낱말 달리기 오류: '+missed.join(', '):''}`:'';
     h+=`<tr><td>${lessonDate(r.date)}</td><td>${r.stage} ${r.pair}</td>
       <td style="font-size:13px">${tasks}${flu}${hubLesson&&r.lessonId?(r.hubSaved?'<br>통합 기록 저장됨':`<br>통합 저장 대기 <button onclick="sendLesson(curStudent().records[${realIdx}])">다시 저장</button>`):''}</td>
       <td class="${r.pass?'eval-100':'eval-low'}">${r.pass?'도달':'미도달'}</td>
@@ -1571,7 +1571,7 @@ function deleteRecord(i){
 }
 function exportCSV(){
   const st=curStudent(); if(!st||!st.records?.length) return;
-  const rows=[['날짜','학생','생년월일','단계','음소쌍','과제','정반응','시도','정반응률','준거','분당 읽은 낱말 수','측정 시간(초)','오류 수','도움·오류 의미 낱말','도움·오류 무의미 낱말']];
+  const rows=[['날짜','학생','생년월일','단계','음소쌍','과제','정반응','시도','정반응률','준거','분당 정확하게 읽은 낱말 수','측정 시간(초)','오류 수','도움·오류 의미 낱말','도움·오류 무의미 낱말']];
   const helped=items=>Object.entries(items||{}).filter(([word,ok])=>ok===false && /^[가-힣]+$/.test(word)).map(([word])=>word).join(', ');
   for(const record of st.records){
     const common=[lessonDate(record.date),st.name,st.birth||'',record.stage,record.pair];
@@ -1581,7 +1581,7 @@ function exportCSV(){
     (record.flu||[]).forEach((f,i)=>{
       const label=['낱말 달리기',f.label,(i+1)+'회'].filter(Boolean).join(' ');
       const missed=(real)=>[...new Set((f.missedItems||[]).filter(item=>item.real===real && /^[가-힣]+$/.test(item.word)).map(item=>item.word))].join(', ');
-      rows.push([...common,label,'','','','',f.wpm,f.sec,f.errs,missed(true),missed(false)]);
+      rows.push([...common,label,f.correct??'',f.total??'',f.total?Math.round(f.correct/f.total*100)+'%':'','',f.wpm,f.sec,f.errs,missed(true),missed(false)]);
     });
   }
   function cell(value){
@@ -1818,7 +1818,7 @@ ACT_RENDER.ssing=function(){
         <button class="big-btn soft" id="fl-new">🔄 새 낱말</button>
       </div>
       <div class="mini-note" id="fl-recstate"></div>
-      <div class="mini-note">시작 → 학생이 소리 내 읽는 동안, 틀리게 읽은 낱말을 눌러 표시 → 끝. 녹음이 켜져 있으면 자동 녹음돼요.</div>
+      <div class="mini-note">시작 → 학생이 소리 내 읽는 동안, 틀리게 읽은 낱말을 눌러 표시 → 마지막 낱말까지 읽으면 끝. 녹음이 켜져 있으면 자동 녹음돼요.</div>
       <div id="fl-recs"></div>
       <div class="feedback" id="fl-fb"></div>
       <div class="trial-chart" id="fl-chart"></div>
@@ -1862,11 +1862,11 @@ ACT_RENDER.ssing=function(){
     stopRec(myTrials().length+1);
     const sec=(performance.now()-startT)/1000;
     const correct=items.length-errs.size;
-    const wpm=Math.round(correct/(sec/60));
+    const wpm=sec>0?Math.round(correct*60/sec):0;
     const missedItems=[...errs].map(index=>({word:items[index].w,real:items[index].kind==='real'}));
-    state.fluTrials.push({mode, label:MODES[mode], sec:sec.toFixed(1), errs:errs.size, wpm, missedItems});
+    state.fluTrials.push({mode, label:MODES[mode], sec:sec.toFixed(1), errs:errs.size, correct, total:items.length, wpm, missedItems});
     $('fl-start').disabled=false; $('fl-stop').disabled=true;
-    fb($('fl-fb'),true,`${MODES[mode]} ${myTrials().length}회: ${sec.toFixed(1)}초, 오류 ${errs.size}개 (분당 ${wpm}단어)`);
+    fb($('fl-fb'),true,`${MODES[mode]} ${myTrials().length}회: ${sec.toFixed(1)}초, 전체 ${items.length}개 중 정반응 ${correct}개 · 오류 ${errs.size}개 (분당 정확 낱말 ${wpm}개)`);
     renderChart();
     if(errs.size>0) $('fl-errbtn').classList.remove('hidden');
     if(myTrials().length>=3) confetti();
