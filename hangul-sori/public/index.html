@@ -1460,9 +1460,13 @@ function showCurriculumInfo(){
 /* ---------- 회기 평가 화면 ---------- */
 const EVAL_LABELS={disc:'변별 (같아요 달라요)', blend:'합성 (어떤 그림일까)',
   read:'자소-음소 읽기 (읽기 척척)', dict:'듣고 쓰기 (받아쓰기)', para:'문단 (긴 글 읽기)'};
+function currentCriterion(){
+  const rows=Object.keys(EVAL_LABELS).filter(k=>state.session[k]?.t>0);
+  const pass=rows.length ? rows.every(k=>state.session[k].c===state.session[k].t) : null;
+  return {rows,pass};
+}
 ACT_RENDER.eval=function(){
-  const rows=Object.keys(EVAL_LABELS).filter(k=>state.session[k]&&state.session[k].t>0);
-  let all100 = rows.length>0 && rows.every(k=>state.session[k].c===state.session[k].t);
+  const {rows,pass:all100}=currentCriterion();
   let tableH='';
   if(rows.length){
     tableH=`<table class="eval-table"><tr><th>과제</th><th>정반응/시도</th><th>정반응률</th></tr>`+
@@ -1484,7 +1488,9 @@ ACT_RENDER.eval=function(){
   let nsi=state.stageIdx, npi=state.pairIdx+1;
   if(npi>=stg().pairs.length){ nsi++; npi=0; }
   const hasNext=!state.custom && nsi<CURRICULUM.length;
-  const nextLabel=hasNext? CURRICULUM[nsi].name+' '+CURRICULUM[nsi].pairs[npi][0]+'-'+CURRICULUM[nsi].pairs[npi][1] : '전체 과정 완료!';
+  const nextLabel=hasNext? CURRICULUM[nsi].name+' '+CURRICULUM[nsi].pairs[npi][0]+'-'+CURRICULUM[nsi].pairs[npi][1] : '';
+  const finishedAll=CURRICULUM.every((stage,si)=>stage.pairs.every((_,pi)=>state.donePairs[si+'-'+pi]));
+  const lastMarked=!!state.donePairs[state.stageIdx+'-'+state.pairIdx];
   const flowBar=`<div class="flow-bar">${FLOW.map((f,j)=>{
       const m=metaOf(f);
       return `<button class="flow-dot ${j<FLOW.length-1?'past':'now'}" onclick="openAct('${f}')" title="${m.title}">${state.done[f]?'⭐':m.emoji}</button>`;
@@ -1499,12 +1505,12 @@ ACT_RENDER.eval=function(){
       <div class="mini-note center">이번 회기에 모은 별 — 아낌없이 칭찬해 주세요! (사회적 강화)</div>
       ${tableH}${fluH}
       <div class="crit-banner ${all100?'pass':'stay'}">
-        ${!rows.length? '준거 미평가 · 정반응률을 채점한 과제가 있어야 도달 여부를 확인할 수 있어요.' : all100? '💯 100% 준거 도달! 다음 음소쌍으로 진입할 수 있어요.'
+        ${!rows.length? '준거 미평가 · 정반응률을 채점한 과제가 있어야 도달 여부를 확인할 수 있어요.' : all100? '💯 이번 회기에 채점한 과제에서 100% 준거에 도달했어요.'
                 : '아직 100%가 아니에요 — 같은 음소쌍을 반복 연습하며 제시 방식을 조정해 보세요. (소리 늘여 주기 · 그림 힌트 · 구체물 병행)'}
       </div>
       <div class="pill-row">
         <button class="big-btn blue" onclick="saveSessionRecord()">💾 이 회기 기록 저장${curStudent()?' ('+curStudent().name+')':''}</button>
-        ${hasNext?`<button class="big-btn green" onclick="advancePair()">➡️ 다음 음소쌍: ${nextLabel}</button>`:'<div class="big-btn green">🏆 모든 단계 완료!</div>'}
+        ${hasNext?`<button class="big-btn green" onclick="advancePair()">➡️ 다음 음소쌍: ${nextLabel}</button>`:state.custom?'':finishedAll?'<div class="big-btn green">🏆 모든 단계 완료!</div>':all100&&!lastMarked?'<button class="big-btn green" onclick="advancePair()">마지막 음소쌍 완료 표시</button>':'<div class="mini-note">마지막 음소쌍이에요. 설정에서 음소쌍별 완료 표시를 확인할 수 있어요.</div>'}
         <button class="big-btn soft" onclick="state.session={};state.fluTrials=[];openAct('eval')">🔄 기록 초기화 (같은 쌍 반복)</button>
       </div>
       ${renderHistory()}
@@ -1551,9 +1557,8 @@ function renderHistory(){
 function saveSessionRecord(){
   const st=curStudent();
   if(!st){ alert('먼저 홈 화면에서 학생을 등록·선택해 주세요.'); return; }
-  const rows=Object.keys(EVAL_LABELS).filter(k=>state.session[k]&&state.session[k].t>0);
+  const {rows,pass}=currentCriterion();
   if(!rows.length&&!state.fluTrials.length){ alert('저장할 활동 기록이 아직 없어요.'); return; }
-  const pass=rows.length ? rows.every(k=>state.session[k].c===state.session[k].t) : null;
   st.records=st.records||[];
   const signature=JSON.stringify([state.session,state.fluTrials]);
   if(lastSubmission?.session===state.session && lastSubmission.signature===signature && st.records.includes(lastSubmission.record)){
@@ -1606,10 +1611,11 @@ function exportCSV(){
 }
 function advancePair(){
   if(state.custom) return;
-  state.donePairs[state.stageIdx+'-'+state.pairIdx]=true;
+  const {pass}=currentCriterion();
+  if(pass) state.donePairs[state.stageIdx+'-'+state.pairIdx]=true;
   let nsi=state.stageIdx, npi=state.pairIdx+1;
   if(npi>=CURRICULUM[nsi].pairs.length){ nsi++; npi=0; }
-  if(nsi>=CURRICULUM.length){ confetti(); goHome(); return; }
+  if(nsi>=CURRICULUM.length){ syncToStudent(); openAct('eval'); return; }
   state.stageIdx=nsi; state.pairIdx=npi;
   buildPair(); syncToStudent(); confetti(); goHome();
 }
