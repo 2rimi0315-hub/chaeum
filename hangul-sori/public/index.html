@@ -783,13 +783,13 @@ function loadStore(){
   try{ const raw=localStorage.getItem(STORE_KEY); if(raw) store=JSON.parse(raw)||store; }catch(e){}
   if(!store.students) store={students:[], currentId:null};
 }
-function saveStore(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(store)); }catch(e){} }
+function saveStore(){ try{ localStorage.setItem(STORE_KEY, JSON.stringify(store)); return true; }catch(e){return false;} }
 function curStudent(){ return store.students.find(x=>x.id===store.currentId)||null; }
 function syncToStudent(){
   const st=curStudent(); if(!st) return;
   st.name=state.name; st.stars=state.stars; st.donePairs=state.donePairs;
   st.stageIdx=state.stageIdx; st.pairIdx=state.pairIdx; st.custom=state.custom;
-  saveStore();
+  return saveStore();
 }
 function loadStudent(id){
   store.currentId=id;
@@ -1488,6 +1488,7 @@ ACT_RENDER.eval=function(){
   let nsi=state.stageIdx, npi=state.pairIdx+1;
   if(npi>=stg().pairs.length){ nsi++; npi=0; }
   const hasNext=!state.custom && nsi<CURRICULUM.length;
+  const willSave=!!curStudent() && (rows.length>0 || state.fluTrials.length>0);
   const nextLabel=hasNext? CURRICULUM[nsi].name+' '+CURRICULUM[nsi].pairs[npi][0]+'-'+CURRICULUM[nsi].pairs[npi][1] : '';
   const finishedAll=CURRICULUM.every((stage,si)=>stage.pairs.every((_,pi)=>state.donePairs[si+'-'+pi]));
   const lastMarked=!!state.donePairs[state.stageIdx+'-'+state.pairIdx];
@@ -1510,7 +1511,7 @@ ACT_RENDER.eval=function(){
       </div>
       <div class="pill-row">
         <button class="big-btn blue" onclick="saveSessionRecord()">💾 이 회기 기록 저장${curStudent()?' ('+curStudent().name+')':''}</button>
-        ${hasNext?`<button class="big-btn green" onclick="advancePair()">➡️ 다음 음소쌍: ${nextLabel}</button>`:state.custom?'':finishedAll?'<div class="big-btn green">🏆 모든 단계 완료!</div>':all100&&!lastMarked?'<button class="big-btn green" onclick="advancePair()">마지막 음소쌍 완료 표시</button>':'<div class="mini-note">마지막 음소쌍이에요. 설정에서 음소쌍별 완료 표시를 확인할 수 있어요.</div>'}
+        ${hasNext?`<button class="big-btn green" onclick="advancePair()">➡️ ${willSave?'회기 저장 후 ':''}다음 음소쌍: ${nextLabel}</button>`:state.custom?'':finishedAll?'<div class="big-btn green">🏆 모든 단계 완료!</div>':all100&&!lastMarked?`<button class="big-btn green" onclick="advancePair()">${willSave?'회기 저장 후 ':''}마지막 음소쌍 완료 표시</button>`:'<div class="mini-note">마지막 음소쌍이에요. 설정에서 음소쌍별 완료 표시를 확인할 수 있어요.</div>'}
         <button class="big-btn soft" onclick="state.session={};state.fluTrials=[];openAct('eval')">🔄 기록 초기화 (같은 쌍 반복)</button>
       </div>
       ${renderHistory()}
@@ -1554,7 +1555,7 @@ function renderHistory(){
   h+='</table><div class="pill-row"><button class="big-btn soft" onclick="exportCSV()">⬇️ CSV로 내려받기 (엑셀)</button></div>';
   return h;
 }
-function saveSessionRecord(){
+function saveSessionRecord(refresh=true){
   const st=curStudent();
   if(!st){ alert('먼저 홈 화면에서 학생을 등록·선택해 주세요.'); return; }
   const {rows,pass}=currentCriterion();
@@ -1563,7 +1564,7 @@ function saveSessionRecord(){
   const signature=JSON.stringify([state.session,state.fluTrials]);
   if(lastSubmission?.session===state.session && lastSubmission.signature===signature && st.records.includes(lastSubmission.record)){
     if(hubLesson && !lastSubmission.record.hubSaved)sendLesson(lastSubmission.record);
-    return;
+    return true;
   }
   st.records.push({
     ...(hubLesson?{lessonId:crypto.randomUUID(),hubSaved:false}:{}),
@@ -1572,11 +1573,16 @@ function saveSessionRecord(){
     tasks:rows.map(k=>({label:EVAL_LABELS[k], c:state.session[k].c, t:state.session[k].t, activity:k, ...(state.session[k].words ? {words:{...state.session[k].words}} : {}), ...(state.session[k].nonwords ? {nonwords:{...state.session[k].nonwords}} : {})})),
     flu:state.fluTrials.slice(), stars:state.stars, pass
   });
-  syncToStudent(); saveStore();
+  if(!syncToStudent()){
+    st.records.pop();
+    alert('회기 기록을 저장하지 못했어요. 현재 화면에서 다시 저장해 주세요.');
+    return false;
+  }
   const record=st.records.at(-1);
   lastSubmission={session:state.session,signature,record};
   if(hubLesson)sendLesson(record);
-  confetti(); openAct('eval');
+  if(refresh){confetti(); openAct('eval');}
+  return true;
 }
 function deleteRecord(i){
   const st=curStudent(); if(!st) return;
@@ -1611,7 +1617,8 @@ function exportCSV(){
 }
 function advancePair(){
   if(state.custom) return;
-  const {pass}=currentCriterion();
+  const {rows,pass}=currentCriterion();
+  if(curStudent() && (rows.length || state.fluTrials.length) && !saveSessionRecord(false)) return;
   if(pass) state.donePairs[state.stageIdx+'-'+state.pairIdx]=true;
   let nsi=state.stageIdx, npi=state.pairIdx+1;
   if(npi>=CURRICULUM[nsi].pairs.length){ nsi++; npi=0; }
