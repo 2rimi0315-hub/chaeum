@@ -1217,7 +1217,9 @@ function ageStr(birth){
   return '만 '+Math.floor(m/12)+'세 '+(m%12)+'개월';
 }
 const ACT_RENDER={};
+let leaveFluency=null;
 function goHome(){
+  leaveFluency?.();
   state.currentAct='home';
   $('crumb').textContent='한글 소리 여행';
   renderHome();
@@ -1225,6 +1227,7 @@ function goHome(){
   window.scrollTo(0,0);
 }
 function openAct(id){
+  leaveFluency?.();
   state.currentAct=id;
   const meta=ACTS.flatMap(c=>c.items).find(i=>i.id===id);
   $('crumb').textContent=meta? meta.emoji+' '+meta.title : id;
@@ -1374,6 +1377,7 @@ function renderHome(){
 
 /* ---------- 수업 목차 페이지 ---------- */
 function goMenu(){
+  leaveFluency?.();
   state.currentAct='menu';
   $('crumb').textContent='🗂️ 오늘의 수업';
   const st=curStudent();
@@ -1761,38 +1765,50 @@ ACT_RENDER.ssing=function(){
   }
   let running=false, startT=0, timerInt=null;
   let errs=new Set();
-  let recorder=null, chunks=[], recOn=true;
+  let recorder=null, recOn=true, generation=0, closed=false, replayTimer=null;
   const recordings=[];
   function myTrials(){ return state.fluTrials.filter(t=>t.mode===mode); }
   async function startRec(){
-    if(!recOn||!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)) return;
+    if(!recOn||!navigator.mediaDevices?.getUserMedia) return;
+    const token=++generation;
+    let stream;
     try{
-      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
-      recorder=new MediaRecorder(stream);
-      chunks=[];
-      recorder.ondataavailable=e=>{ if(e.data.size>0) chunks.push(e.data); };
-      recorder.start();
-      const b=$('fl-recstate'); if(b) b.textContent='🔴 녹음 중…';
+      stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(token!==generation){stream.getTracks().forEach(t=>t.stop());return;}
+      const r=new MediaRecorder(stream), chunks=[];
+      r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+      recorder={r,chunks};
+      r.start();
+      $('fl-recstate').textContent='🔴 녹음 중…';
     }catch(e){
-      recorder=null;
-      const b=$('fl-recstate'); if(b) b.textContent='⚠️ 마이크를 사용할 수 없어요 (권한 확인)';
+      stream?.getTracks().forEach(t=>t.stop());
+      if(token===generation){recorder=null;$('fl-recstate').textContent='⚠️ 마이크를 사용할 수 없어요 (권한 확인)';}
     }
   }
   function stopRec(trialNo){
-    const b=$('fl-recstate'); if(b) b.textContent='';
+    generation++;
+    const badge=$('fl-recstate'); if(badge) badge.textContent='';
     if(!recorder) return;
-    const r=recorder; recorder=null;
-    const label=MODES[mode];
+    const {r,chunks}=recorder; recorder=null;
+    const label=MODES[mode], name=curStudent()?.name||'학생';
     r.onstop=()=>{
-      const blob=new Blob(chunks,{type:r.mimeType||'audio/webm'});
-      const url=URL.createObjectURL(blob);
-      const stn=curStudent()?curStudent().name:'학생';
-      recordings.push({trial:trialNo, label, url, name:stn+'_낱말달리기_'+label+'_'+trialNo+'회.webm'});
+      if(closed||!trialNo)return;
+      const url=URL.createObjectURL(new Blob(chunks,{type:r.mimeType||'audio/webm'}));
+      recordings.push({trial:trialNo,label,url,name:name+'_낱말달리기_'+label+'_'+trialNo+'회.webm'});
       renderRecs();
-      r.stream.getTracks().forEach(t=>t.stop());
     };
-    r.stop();
+    if(r.state!=='inactive')r.stop();
+    r.stream.getTracks().forEach(t=>t.stop());
   }
+  leaveFluency=(event)=>{
+    closed=true;running=false;clearInterval(timerInt);clearInterval(replayTimer);
+    stopRec();
+    recordings.forEach(rc=>URL.revokeObjectURL(rc.url));
+    window.removeEventListener('pagehide',leaveFluency);
+    leaveFluency=null;
+    if(event?.persisted)goMenu();
+  };
+  window.addEventListener('pagehide',leaveFluency);
   function renderRecs(){
     const box=$('fl-recs'); if(!box) return;
     box.innerHTML=recordings.map(rc=>`
@@ -1832,6 +1848,8 @@ ACT_RENDER.ssing=function(){
     $('fl-grid').innerHTML=items.map((it,i)=>`
       <button class="flu-word ${it.kind!=='real'?'nonword':''} ${errs.has(i)?'err':''}"
         ${it.kind==='non2'?'style="border-color:var(--purple)"':''} onclick="_flMark(${i})">${it.w}</button>`).join('');
+    for(const id of ['fl-new','fl-m-real','fl-m-mix','fl-rec-toggle']) $(id).disabled=running;
+    $('fl-errbtn').classList.toggle('hidden',running||!errs.size);
     $('fl-start').disabled=running||!items.length;
     $('fl-modenote').textContent=items.length?'💡 '+NOTES[mode]:'이 소리쌍에 맞는 의미 낱말이 없어요. 랜덤 연습이나 다른 소리쌍을 선택하세요.';
   }
@@ -1849,7 +1867,7 @@ ACT_RENDER.ssing=function(){
   }
   $('fl-start').onclick=()=>{
     if(myTrials().length>=3){ fb($('fl-fb'),true,MODES[mode]+' 3회를 모두 마쳤어요! 다른 수준으로 가보세요'); return; }
-    running=true; errs=new Set(); renderGrid();
+    clearInterval(replayTimer); running=true; errs=new Set(); renderGrid();
     startRec();
     startT=performance.now();
     $('fl-start').disabled=true; $('fl-stop').disabled=false;
@@ -1865,7 +1883,7 @@ ACT_RENDER.ssing=function(){
     const wpm=sec>0?Math.round(correct*60/sec):0;
     const missedItems=[...errs].map(index=>({word:items[index].w,real:items[index].kind==='real'}));
     state.fluTrials.push({mode, label:MODES[mode], sec:sec.toFixed(1), errs:errs.size, correct, total:items.length, wpm, missedItems});
-    $('fl-start').disabled=false; $('fl-stop').disabled=true;
+    renderGrid(); $('fl-stop').disabled=true;
     fb($('fl-fb'),true,`${MODES[mode]} ${myTrials().length}회: ${sec.toFixed(1)}초, 전체 ${items.length}개 중 정반응 ${correct}개 · 오류 ${errs.size}개 (분당 정확 낱말 ${wpm}개)`);
     renderChart();
     if(errs.size>0) $('fl-errbtn').classList.remove('hidden');
@@ -1874,17 +1892,17 @@ ACT_RENDER.ssing=function(){
   $('fl-errbtn').onclick=()=>{
     const list=[...errs].map(i=>items[i].w);
     if(!list.length) return;
-    let i=0; const t=setInterval(()=>{ if(i>=list.length){clearInterval(t);return;} say(list[i],0.7); i++; },1500);
+    clearInterval(replayTimer); let i=0; replayTimer=setInterval(()=>{ if(i>=list.length){clearInterval(replayTimer);return;} say(list[i],0.7); i++; },1500);
   };
   $('fl-rec-toggle').onclick=function(){
     recOn=!recOn;
     this.textContent=recOn?'🎙️ 녹음 켜짐':'🎙️ 녹음 꺼짐';
     this.classList.toggle('sel', recOn);
   };
-  $('fl-new').onclick=()=>{ if(running) return; buildItems(); errs=new Set(); renderGrid(); };
+  $('fl-new').onclick=()=>{ if(running) return; clearInterval(replayTimer); buildItems(); errs=new Set(); $('fl-timer').textContent='0.0'; $('fl-fb').textContent=''; renderGrid(); };
   function setMode(m, btn){
     if(running) return;
-    mode=m; buildItems(); errs=new Set();
+    clearInterval(replayTimer); mode=m; buildItems(); errs=new Set();
     ['fl-m-real','fl-m-mix'].forEach(id=>$(id).classList.remove('sel'));
     $(btn).classList.add('sel');
     $('fl-timer').textContent='0.0';
