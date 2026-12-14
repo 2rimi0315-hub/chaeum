@@ -1235,7 +1235,14 @@ function openAct(id){
   if($('script-drawer').classList.contains('open')) renderScript();
   window.scrollTo(0,0);
 }
+function saveBeforePairChange(){
+  const {rows}=currentCriterion();
+  if(!curStudent() || (!rows.length && !state.fluTrials.length)) return true;
+  return saveSessionRecord(false);
+}
 function pickPair(si,pi){
+  if(!state.custom && state.stageIdx===si && state.pairIdx===pi) return;
+  if(!saveBeforePairChange()) return;
   state.custom=null;
   state.stageIdx=si; state.pairIdx=pi;
   buildPair(); syncToStudent(); renderHome();
@@ -1251,6 +1258,8 @@ function applyCustom(){
   const pk=state.pick;
   if(!(pk.A&&pk.B)) return;
   const st=CURRICULUM[pk.si];
+  if(state.custom?.group===st.name && state.custom.A===pk.A && state.custom.B===pk.B) return;
+  if(!saveBeforePairChange()) return;
   state.custom={type:st.type, A:pk.A, B:pk.B, group:st.name};
   state.pairIdx=0;
   buildPair(); syncToStudent(); renderHome();
@@ -1617,8 +1626,8 @@ function exportCSV(){
 }
 function advancePair(){
   if(state.custom) return;
-  const {rows,pass}=currentCriterion();
-  if(curStudent() && (rows.length || state.fluTrials.length) && !saveSessionRecord(false)) return;
+  const {pass}=currentCriterion();
+  if(!saveBeforePairChange()) return;
   if(pass) state.donePairs[state.stageIdx+'-'+state.pairIdx]=true;
   let nsi=state.stageIdx, npi=state.pairIdx+1;
   if(npi>=CURRICULUM[nsi].pairs.length){ nsi++; npi=0; }
