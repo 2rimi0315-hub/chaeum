@@ -800,10 +800,16 @@ function loadStudent(id){
   state.custom=st.custom||null;
   buildPair(); saveStore();
 }
+function selectStudent(id){
+  if(id===store.currentId || !store.students.some(student=>student.id===id)) return;
+  if(!saveCurrentActivityIfNeeded()) return;
+  loadStudent(id);
+  renderHome();
+}
 function addStudentFromInput(){
   const inp=$('new-student'); const name=(inp&&inp.value||'').trim();
   const birth=($('new-student-birth')&&$('new-student-birth').value)||'';
-  if(!name) return;
+  if(!name || !saveCurrentActivityIfNeeded()) return;
   const id='s'+Date.now()+Math.floor(Math.random()*1000);
   store.students.push({id,name,birth,stars:0,donePairs:{},stageIdx:0,pairIdx:0,records:[]});
   loadStudent(id); renderHome();
@@ -812,8 +818,11 @@ function removeStudent(id){
   const st=store.students.find(x=>x.id===id); if(!st) return;
   if(!confirm(st.name+' 학생과 저장된 기록을 모두 삭제할까요?')) return;
   store.students=store.students.filter(x=>x.id!==id);
-  if(store.currentId===id) store.currentId=store.students.length?store.students[0].id:null;
-  if(store.currentId) loadStudent(store.currentId); else { state.name=''; state.stars=0; state.donePairs={}; buildPair(); }
+  if(store.currentId===id){
+    store.currentId=store.students[0]?.id||null;
+    if(store.currentId) loadStudent(store.currentId);
+    else { state.name=''; state.stars=0; state.donePairs={}; buildPair(); }
+  }
   saveStore(); renderHome();
 }
 
@@ -1235,14 +1244,14 @@ function openAct(id){
   if($('script-drawer').classList.contains('open')) renderScript();
   window.scrollTo(0,0);
 }
-function saveBeforePairChange(){
+function saveCurrentActivityIfNeeded(){
   const {rows}=currentCriterion();
   if(!curStudent() || (!rows.length && !state.fluTrials.length)) return true;
   return saveSessionRecord(false);
 }
 function pickPair(si,pi){
   if(!state.custom && state.stageIdx===si && state.pairIdx===pi) return;
-  if(!saveBeforePairChange()) return;
+  if(!saveCurrentActivityIfNeeded()) return;
   state.custom=null;
   state.stageIdx=si; state.pairIdx=pi;
   buildPair(); syncToStudent(); renderHome();
@@ -1259,7 +1268,7 @@ function applyCustom(){
   if(!(pk.A&&pk.B)) return;
   const st=CURRICULUM[pk.si];
   if(state.custom?.group===st.name && state.custom.A===pk.A && state.custom.B===pk.B) return;
-  if(!saveBeforePairChange()) return;
+  if(!saveCurrentActivityIfNeeded()) return;
   state.custom={type:st.type, A:pk.A, B:pk.B, group:st.name};
   state.pairIdx=0;
   buildPair(); syncToStudent(); renderHome();
@@ -1342,7 +1351,7 @@ function renderHome(){
     <div class="panel" style="flex:1 1 260px;order:-1">
       ${hubLesson?`<h3>통합 홈페이지에서 선택한 아동</h3><strong>${curStudent()?.name||""}</strong>`:`      <h3>① 학생 확인 — 이름·생년월일 <span style="font-weight:400">(기록이 학생별로 저장돼요)</span></h3>
       <div class="pair-chips">
-        ${store.students.map(st=>`<button class="pair-chip ${st.id===store.currentId?'sel':''}" onclick="loadStudent('${st.id}');renderHome()">${st.name}</button>`).join('')||'<span class="mini-note">아직 등록된 학생이 없어요 — 아래에서 추가하세요</span>'}
+        ${store.students.map(st=>`<button class="pair-chip ${st.id===store.currentId?'sel':''}" onclick="selectStudent('${st.id}')">${st.name}</button>`).join('')||'<span class="mini-note">아직 등록된 학생이 없어요 — 아래에서 추가하세요</span>'}
       </div>
       ${curStudent()?`<div class="mini-note">현재: <b>${curStudent().name}</b>${curStudent().birth?` · ${curStudent().birth}${ageStr(curStudent().birth)?' ('+ageStr(curStudent().birth)+')':''}`:''} · 저장된 회기 ${ (curStudent().records||[]).length }회
         <button style="color:var(--a);font-weight:700;margin-left:6px" onclick="removeStudent('${store.currentId}')">삭제</button></div>`:''}
@@ -1627,7 +1636,7 @@ function exportCSV(){
 function advancePair(){
   if(state.custom) return;
   const {pass}=currentCriterion();
-  if(!saveBeforePairChange()) return;
+  if(!saveCurrentActivityIfNeeded()) return;
   if(pass) state.donePairs[state.stageIdx+'-'+state.pairIdx]=true;
   let nsi=state.stageIdx, npi=state.pairIdx+1;
   if(npi>=CURRICULUM[nsi].pairs.length){ nsi++; npi=0; }
